@@ -1,0 +1,29 @@
+import { Hono } from "hono"
+import { bodyLimit } from "hono/body-limit"
+import { HTTPException } from "hono/http-exception"
+import type { ApiEnvironment, Dependencies } from "./http"
+import { requirePlayer } from "./middleware/auth"
+import { gameRoutes } from "./routes/games"
+import { playerRoutes } from "./routes/players"
+import { roomRoutes } from "./routes/rooms"
+
+export function createApp(dependencies: Dependencies) {
+  const app = new Hono<ApiEnvironment>().basePath("/api")
+  app.use("*", async (context, next) => {
+    context.header("Cache-Control", "private, no-store")
+    await next()
+  })
+  app.use("*", bodyLimit({ maxSize: 4096, onError: (context) => context.json({ error: "Request is too large" }, 413) }))
+  app.get("/health", (context) => context.json({ ok: true }))
+  app.use("*", requirePlayer(dependencies.verifyToken))
+  app.route("/rooms", roomRoutes(dependencies))
+  app.route("/games", gameRoutes(dependencies))
+  app.route("/", playerRoutes(dependencies))
+  app.notFound((context) => context.json({ error: "Not found" }, 404))
+  app.onError((error, context) => {
+    if (error instanceof HTTPException) return context.json({ error: error.message }, error.status)
+    console.error("API error", error.name, "code" in error ? error.code : undefined)
+    return context.json({ error: "Something went wrong. Try again." }, 500)
+  })
+  return app
+}

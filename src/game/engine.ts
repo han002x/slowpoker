@@ -1,0 +1,147 @@
+import { commit, legalActions, needsAction } from "./betting"
+import { shuffledDeck } from "./deck"
+import type { RandomIndex } from "./deck"
+import { clockwise, settlePots } from "./pots"
+import type { GameEvent, GameState, HandPlayer, PlayerAction, Seat, Street } from "./types"
+
+export const turnMs = 45_000
+export const showdownMs = 7_000
+export class InvalidAction extends Error {}
+
+function finish(state: GameState, now: number) {
+  const { awards, refunds, showdown } = settlePots(state.players.filter((player) => player.cards.length), state.board, state.dealer)
+  for (const player of state.players) {
+    player.stack += (awards.find((award) => award.playerId === player.id)?.chips ?? 0)
+      + (refunds.get(player.id) ?? 0)
+  }
+  state.result = {
+    pot: awards.reduce((sum, award) => sum + award.chips, 0),
+    awards,
+    showdown,
+    players: state.players.filter((player) => player.cards.length).map((player) => ({
+      playerId: player.id,
+      won: awards.some((award) => award.playerId === player.id && award.chips > 0),
+      net: (awards.find((award) => award.playerId === player.id)?.chips ?? 0)
+        + (refunds.get(player.id) ?? 0) - player.committed,
+      stack: player.stack,
+    })),
+  }
+  state.phase = state.players.filter((player) => player.stack > 0).length < 2 ? "completed" : "showdown"
+  state.actor = null
+  state.deadline = state.phase === "showdown" ? now + showdownMs : null
+}
+
+const nextStreet = { preflop: "flop", flop: "turn", turn: "river" } as const
+
+function advance(state: GameState, after: number, now: number) {
+  if (state.players.filter((player) => !player.folded).length === 1) {
+    finish(state, now)
+    return
+  }
+  while (state.phase !== "showdown" && state.phase !== "completed") {
+    const next = clockwise(state.players, after).find((player) => needsAction(state, player))
+    if (next) {
+      state.actor = next.seat
+      state.deadline = now + turnMs
+      return
+    }
+    if (state.phase === "river") {
+      finish(state, now)
+      return
+    }
+    state.phase = nextStreet[state.phase]
+    state.deck.pop()
+    const count = state.phase === "flop" ? 3 : 1
+    for (let i = 0; i < count; i++) state.board.push(state.deck.pop()!)
+    state.bet = 0
+    state.minRaise = state.bigBlind
+    for (const player of state.players) {
+      player.streetChips = 0
+      player.actedAt = null
+    }
+    after = state.dealer
+  }
+}
+
+export function deal(
+  seats: Seat[], blinds: { smallBlind: number; bigBlind: number }, now: number,
+  random: RandomIndex, previous?: GameState,
+): GameState {
+  if (previous && (previous.phase !== "showdown" || previous.deadline === null || previous.deadline > now)) {
+    throw new Error("The next hand is not ready to deal")
+  }
+  const players: HandPlayer[] = seats.map(({ id, seat, stack }) => ({
+    id, seat, stack, cards: [], folded: stack === 0, committed: 0, streetChips: 0, actedAt: null,
+  }))
+  const active = players.filter((player) => player.stack > 0)
+  if (active.length < 2 || seats.length > 8 || new Set(seats.map((player) => player.id)).size !== seats.length
+    || new Set(seats.map((player) => player.seat)).size !== seats.length
+    || seats.some(({ seat, stack }) => !Number.isSafeInteger(stack) || stack < 0 || !Number.isInteger(seat) || seat < 0 || seat > 7)
+    || !Number.isSafeInteger(blinds.smallBlind) || !Number.isSafeInteger(blinds.bigBlind)
+    || blinds.smallBlind < 1 || blinds.bigBlind <= blinds.smallBlind) {
+    throw new Error("Invalid table setup")
+  }
+  let dealer = clockwise(active, previous?.dealer ?? 7)[0]
+  if (active.length === 2 && previous) {
+    const nextBigBlind = clockwise(active, previous.bigBlindSeat)[0]
+    dealer = active.find((player) => player !== nextBigBlind)!
+  }
+  const order = clockwise(active, dealer.seat)
+  const small = active.length === 2 ? dealer : order[0]
+  const big = active.length === 2 ? order[0] : order[1]
+  const deck = shuffledDeck(random)
+  for (let round = 0; round < 2; round++) {
+    for (const player of order) player.cards.push(deck.pop()!)
+  }
+  commit(small, blinds.smallBlind)
+  commit(big, blinds.bigBlind)
+  const state: GameState = {
+    ...blinds, players, dealer: dealer.seat, smallBlindSeat: small.seat, bigBlindSeat: big.seat,
+    phase: "preflop", hand: (previous?.hand ?? 0) + 1, board: [], deck,
+    bet: blinds.bigBlind, minRaise: blinds.bigBlind, actor: null, deadline: null, result: null,
+  }
+  advance(state, big.seat, now)
+  return state
+}
+
+function applyAction(
+  original: GameState, id: string, action: PlayerAction, now: number, automatic: boolean,
+): { state: GameState; event: GameEvent } {
+  const legal = legalActions(original, id)
+  if (!legal) throw new InvalidAction("It is not your turn")
+  if (!automatic && original.deadline !== null && now >= original.deadline) {
+    throw new InvalidAction("Turn expired")
+  }
+  const state = structuredClone(original)
+  const player = state.players.find((candidate) => candidate.id === id)!
+  const phase = state.phase as Street
+  if (action.type === "fold") player.folded = true
+  else if (action.type === "check" && legal.check) player.actedAt = state.bet
+  else if (action.type === "call" && legal.call > 0) commit(player, legal.call)
+  else if (action.type === "raise" && legal.raise && Number.isSafeInteger(action.amount)
+    && action.amount >= legal.raise.min && action.amount <= legal.raise.max) {
+    commit(player, action.amount - player.streetChips)
+  } else if (action.type === "all_in" && legal.allIn) commit(player, player.stack)
+  else throw new InvalidAction("Action is not available")
+  const increase = player.streetChips - state.bet
+  if (increase > 0) {
+    if (increase >= state.minRaise) state.minRaise = increase
+    state.bet = player.streetChips
+  }
+  player.actedAt = state.bet
+  advance(state, player.seat, now)
+  return { state, event: { playerId: id, phase, action, automatic } }
+}
+
+export function act(state: GameState, id: string, action: PlayerAction, now: number) {
+  return applyAction(state, id, action, now, false)
+}
+
+export function tick(state: GameState, now: number, random: RandomIndex) {
+  if (state.deadline === null || state.deadline > now) return { state, event: null }
+  if (state.phase === "showdown") return { state: deal(state.players, {
+    smallBlind: state.smallBlind, bigBlind: state.bigBlind,
+  }, now, random, state), event: null }
+  const player = state.players.find((candidate) => candidate.seat === state.actor)!
+  return applyAction(state, player.id, { type: legalActions(state, player.id)?.check ? "check" : "fold" }, now, true)
+}

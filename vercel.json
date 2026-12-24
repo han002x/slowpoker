@@ -1,0 +1,25 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "bunVersion": "1.x",
+  "installCommand": "bun install --frozen-lockfile",
+  "buildCommand": "bun run build",
+  "outputDirectory": "dist",
+  "routes": [
+    {
+      "handle": "filesystem"
+    },
+    {
+      "src": "/api/(.*)",
+      "dest": "/api/handler?__route=$1"
+    },
+    {
+      "src": "/room/[^/]+/?",
+      "dest": "/index.html"
+    },
+    {
+      "src": "/(profile|rankings)/?",
+      "dest": "/index.html"
+    }
+  ]
+}

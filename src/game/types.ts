@@ -1,0 +1,68 @@
+export const ranks = ["2", "3", "4", "5", "6", "7", "8", "9", "T", "J", "Q", "K", "A"] as const
+export const suits = ["c", "d", "h", "s"] as const
+export type Card = `${(typeof ranks)[number]}${(typeof suits)[number]}`
+export type Street = "preflop" | "flop" | "turn" | "river"
+export type GamePhase = "waiting" | Street | "showdown" | "completed"
+
+export type PlayerAction =
+  | { type: "fold" | "check" | "call" | "all_in" }
+  | { type: "raise"; amount: number }
+
+export interface Seat {
+  id: string
+  seat: number
+  stack: number
+}
+
+export interface HandPlayer extends Seat {
+  cards: Card[]
+  folded: boolean
+  committed: number
+  streetChips: number
+  actedAt: number | null
+}
+
+export interface Award {
+  playerId: string
+  chips: number
+  hand: string | null
+}
+
+export interface HandResult {
+  pot: number
+  awards: Award[]
+  showdown: boolean
+  players: { playerId: string; won: boolean; net: number; stack: number }[]
+}
+
+export interface GameState {
+  phase: Exclude<GamePhase, "waiting">
+  hand: number
+  dealer: number
+  smallBlindSeat: number
+  bigBlindSeat: number
+  smallBlind: number
+  bigBlind: number
+  players: HandPlayer[]
+  deck: Card[]
+  board: Card[]
+  bet: number
+  minRaise: number
+  actor: number | null
+  deadline: number | null
+  result: HandResult | null
+}
+
+export interface LegalActions {
+  call: number
+  check: boolean
+  raise: { min: number; max: number } | null
+  allIn: boolean
+}
+
+export interface GameEvent {
+  playerId: string
+  phase: Street
+  action: PlayerAction
+  automatic: boolean
+}

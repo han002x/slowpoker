@@ -1,0 +1,32 @@
+import { z } from "zod"
+
+export const avatars = ["jade", "indigo", "gold", "rose", "sky", "plum"] as const
+export const idSchema = z.uuid()
+export const versionSchema = z.number().int().nonnegative()
+export const roomCodeSchema = z.string().trim().toUpperCase().regex(/^[0-9A-F]{8}$/, "Enter an eight-character room code")
+export const roomSettingsSchema = z.object({
+  name: z.string().trim().min(1).max(40),
+  capacity: z.number().int().min(2).max(8),
+  startingChips: z.number().int().min(20).max(100_000),
+  smallBlind: z.number().int().min(1),
+  bigBlind: z.number().int().min(2),
+}).refine(({ smallBlind, bigBlind, startingChips }) => smallBlind < bigBlind && bigBlind <= startingChips,
+  "Use a small blind below the big blind, and a big blind within the starting stack")
+
+export const joinSchema = z.object({ code: roomCodeSchema })
+export const profileSchema = z.object({
+  name: z.string().trim().min(1).max(24),
+  avatar: z.enum(avatars),
+})
+export const actionSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("fold") }),
+  z.object({ type: z.literal("check") }),
+  z.object({ type: z.literal("call") }),
+  z.object({ type: z.literal("raise"), amount: z.number().int().positive().max(800_000) }),
+  z.object({ type: z.literal("all_in") }),
+])
+export const actionRequestSchema = z.object({ id: idSchema, version: versionSchema, action: actionSchema })
+export const changeSchema = z.object({ gameId: idSchema.optional(), version: versionSchema.optional() })
+
+export type RoomSettings = z.infer<typeof roomSettingsSchema>
+export type ProfileInput = z.infer<typeof profileSchema>
