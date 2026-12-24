@@ -1,12 +1,18 @@
 import { boolean, integer, jsonb, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core"
 import type { AnyPgColumn } from "drizzle-orm/pg-core"
 import type { GameState, PlayerAction, Street } from "../game/types"
-import type { ProfileInput } from "../shared/schemas"
+import type { ProfileInput, RoomSettings } from "../shared/schemas"
 
 export const profiles = pgTable("profiles", {
   id: uuid().primaryKey(),
   name: text().notNull(),
   avatar: text().$type<ProfileInput["avatar"]>().notNull().default("jade"),
+})
+
+export const playerSessions = pgTable("player_sessions", {
+  tokenHash: text("token_hash").primaryKey(),
+  playerId: uuid("player_id").notNull().references(() => profiles.id, { onDelete: "cascade" }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
 })
 
 export const rooms = pgTable("rooms", {
@@ -18,6 +24,9 @@ export const rooms = pgTable("rooms", {
   startingChips: integer("starting_chips").notNull(),
   smallBlind: integer("small_blind").notNull(),
   bigBlind: integer("big_blind").notNull(),
+  blindMode: text("blind_mode").$type<RoomSettings["blindMode"]>().notNull().default("fixed"),
+  blindInterval: integer("blind_interval").notNull().default(10),
+  idleMode: boolean("idle_mode").notNull().default(false),
   currentGameId: uuid("current_game_id").references((): AnyPgColumn => games.id),
 })
 
@@ -25,6 +34,7 @@ export const roomMembers = pgTable("room_members", {
   roomId: uuid("room_id").notNull().references(() => rooms.id),
   playerId: uuid("player_id").notNull().references(() => profiles.id),
   seat: integer().notNull(),
+  lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
 }, (table) => [primaryKey({ columns: [table.roomId, table.playerId] })])
 
 export const games = pgTable("games", {
@@ -54,6 +64,7 @@ export const gameActions = pgTable("game_actions", {
   version: integer().notNull(),
   phase: text().$type<Street>().notNull(),
   action: jsonb().$type<PlayerAction>().notNull(),
+  chips: integer(),
   automatic: boolean().notNull(),
 }, (table) => [primaryKey({ columns: [table.gameId, table.id] })])
 

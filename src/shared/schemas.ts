@@ -10,6 +10,9 @@ export const roomSettingsSchema = z.object({
   startingChips: z.number().int().min(20).max(100_000),
   smallBlind: z.number().int().min(1),
   bigBlind: z.number().int().min(2),
+  blindMode: z.enum(["fixed", "hands", "minutes"]).default("fixed"),
+  blindInterval: z.number().int().min(1).max(10_000).default(10),
+  idleMode: z.boolean().default(false),
 }).refine(({ smallBlind, bigBlind, startingChips }) => smallBlind < bigBlind && bigBlind <= startingChips,
   "Use a small blind below the big blind, and a big blind within the starting stack")
 
@@ -26,7 +29,7 @@ export const actionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("all_in") }),
 ])
 export const actionRequestSchema = z.object({ id: idSchema, version: versionSchema, action: actionSchema })
-export const changeSchema = z.object({ gameId: idSchema.optional(), version: versionSchema.optional() })
+export const historyQuerySchema = z.object({ before: z.coerce.number().int().positive().max(2_147_483_647) })
 
 export type RoomSettings = z.infer<typeof roomSettingsSchema>
 export type ProfileInput = z.infer<typeof profileSchema>

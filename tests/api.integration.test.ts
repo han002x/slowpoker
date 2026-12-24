@@ -2,21 +2,24 @@ import { afterAll, beforeAll, expect, test } from "bun:test"
 import { sql } from "drizzle-orm"
 import { createApp } from "../src/server/app"
 import { showdownMs, turnMs } from "../src/game/engine"
-import type { GameView, PlayerStats, RoomView, Standing } from "../src/shared/contracts"
+import type { ActionHistory, GameView, PlayerStats, Profile, RoomSummary, RoomSync, RoomView, Standing } from "../src/shared/contracts"
 import { testDatabase } from "./support/database"
 
 let database: Awaited<ReturnType<typeof testDatabase>>
 let app: ReturnType<typeof createApp>
 let now = Date.now()
-const host = crypto.randomUUID()
-const guest = crypto.randomUUID()
-const outsider = crypto.randomUUID()
-const tokens = new Map<string, string>([[host, host], [guest, guest], [outsider, outsider]])
+let host: string
+let guest: string
+let outsider: string
+const cookies = new Map<string, string>()
 
 beforeAll(async () => {
   database = await testDatabase()
-  await database.db.execute(sql`insert into auth.users (id) values (${host}), (${guest}), (${outsider})`)
-  app = createApp({ db: database.db, now: () => now, verifyToken: async (token) => tokens.get(token) ?? null })
+  app = createApp({ db: database.db, now: () => now })
+  const [hostId, guestId, outsiderId] = await Promise.all([createPlayer(), createPlayer(), createPlayer()])
+  host = hostId
+  guest = guestId
+  outsider = outsiderId
 })
 afterAll(async () => { await database?.pool.end() })
 
@@ -24,7 +27,7 @@ const settings = { name: "Integration room", capacity: 2, startingChips: 1000, s
 const request = (path: string, player: string, payload?: unknown) =>
   app.request(`/api${path}`, {
     method: payload ? "POST" : "GET",
-    headers: { Authorization: `Bearer ${player}`, "Content-Type": "application/json" },
+    headers: { Cookie: cookies.get(player) ?? "", "Content-Type": "application/json" },
     body: payload ? JSON.stringify(payload) : undefined,
   })
 
@@ -34,20 +37,66 @@ async function json<T>(response: Response, status = 200): Promise<T> {
   return response.json()
 }
 
+async function createPlayer() {
+  const response = await app.request("/api/session", { method: "POST" })
+  await json(response, 201)
+  const cookie = response.headers.get("Set-Cookie")!
+  expect(cookie).toContain("HttpOnly")
+  expect(cookie).toContain("SameSite=Strict")
+  const [credential] = cookie.split(";")
+  const profile = await json<Profile>(await app.request("/api/profile", { headers: { Cookie: credential } }))
+  cookies.set(profile.id, credential)
+  return profile.id
+}
+
+test("guest sessions restore the player and enforce expiry and same-origin writes", async () => {
+  const playerId = await createPlayer()
+  const cookie = cookies.get(playerId)!
+  expect((await app.request("https://slowpoker.test/api/session", {
+    method: "POST", headers: { Cookie: cookie, Origin: "https://elsewhere.test" },
+  })).status).toBe(403)
+  const resumed = await app.request("https://slowpoker.test/api/session", {
+    method: "POST", headers: { Cookie: cookie, Origin: "https://slowpoker.test" },
+  })
+  await json(resumed)
+  expect(resumed.headers.get("Set-Cookie")).toContain(`${cookie};`)
+  expect(resumed.headers.get("Set-Cookie")).toContain("Secure")
+  const { rows: [session] } = await database.db.execute<{ token_hash: string }>(
+    sql`select token_hash from player_sessions where player_id = ${playerId}`,
+  )
+  expect(session.token_hash).not.toBe(cookie.split("=")[1])
+  await database.db.execute(sql`update player_sessions set expires_at = now() where player_id = ${playerId}`)
+  expect((await request("/profile", playerId)).status).toBe(401)
+})
+
 test("private room, concurrent actions, idempotency, deadlines, snapshots, and rankings", async () => {
   expect((await request("/profile", "invalid")).status).toBe(401)
   expect((await request("/rooms", host, { ...settings, smallBlind: 11 })).status).toBe(400)
   const room = await json<RoomView>(await request("/rooms", host, settings), 201)
+  const otherRoom = await json<RoomView>(await request("/rooms", host, { ...settings, name: "Another room" }), 201)
+  const listRooms = async (player: string) => json<{ rooms: RoomSummary[] }>(await request("/rooms", player))
+  expect((await listRooms(host)).rooms).toEqual([
+    { id: otherRoom.id, name: otherRoom.name, status: "waiting" },
+    { id: room.id, name: room.name, status: "waiting" },
+  ])
+  expect((await listRooms(outsider)).rooms).toEqual([])
+  expect((await app.request("/api/rooms", { headers: { Authorization: `Bearer ${host}` } })).status).toBe(401)
   expect((await request(`/rooms/${room.id}`, outsider)).status).toBe(404)
+  const syncPath = `/rooms/${room.id}/sync`
+  expect((await request(syncPath, outsider, {})).status).toBe(404)
+  const sync = async (player: string) => json<RoomSync>(await request(syncPath, player, {}))
+  expect(await sync(host)).toEqual({ room, online: [host], version: null })
   expect((await request(`/rooms/${room.id}/start`, host, {})).status).toBe(409)
   const joined = await json<RoomView>(await request("/rooms/join", guest, { code: room.code.toLowerCase() }))
   expect(joined.members.map((member) => member.id)).toEqual([host, guest])
+  expect((await sync(guest)).online).toEqual([host, guest])
   expect((await request(`/rooms/${room.id}/start`, guest, {})).status).toBe(403)
   const starts = await Promise.all([
     request(`/rooms/${room.id}/start`, host, {}), request(`/rooms/${room.id}/start`, host, {}),
   ])
   const [{ gameId }, recovered] = await Promise.all(starts.map((response) => json<{ gameId: string }>(response, 201)))
   expect(gameId).toEqual(recovered.gameId)
+  expect((await listRooms(guest)).rooms).toEqual([{ id: room.id, name: room.name, status: "playing" }])
   const path = `/games/${gameId}`
   const view = async (player: string) => json<GameView>(await request(path, player))
   const [firstHost, firstGuest] = await Promise.all([view(host), view(guest)])
@@ -57,6 +106,7 @@ test("private room, concurrent actions, idempotency, deadlines, snapshots, and r
   expect(firstGuest.players[1].cards.length).toBe(2)
   expect(firstHost).not.toHaveProperty("deck")
   expect(firstHost).not.toHaveProperty("snapshot")
+  expect(await sync(host)).toMatchObject({ room: { game: { id: gameId } }, version: firstHost.version })
   expect((await request(path, outsider)).status).toBe(404)
   expect((await request(`/leaderboards?room=${room.id}`, outsider)).status).toBe(404)
 
@@ -100,37 +150,84 @@ test("private room, concurrent actions, idempotency, deadlines, snapshots, and r
   expect(reads.map(({ hand, dealer, version }) => [hand, dealer, version])).toEqual([[2, 1, result.version + 1], [2, 1, result.version + 1]])
   expect(reads[0].players[0].cards.length).toBe(2)
 
-  const { db } = database
-  await db.transaction(async (tx) => {
-    const { rows: messages } = await tx.execute<{ payload: object }>(sql`select payload from realtime.messages where topic = ${`room:${room.id}`}`)
-    expect(messages.length).toBeGreaterThan(2)
-    expect(messages.every(({ payload }) => Object.keys(payload).every((key) => key === "gameId" || key === "version"))).toBe(true)
-  })
-  for (const [playerId, allowed] of [[host, true], [outsider, false]] as const) {
-    await db.transaction(async (tx) => {
-      await tx.execute(sql`set local role authenticated`)
-      await tx.execute(sql`select set_config('request.jwt.claim.sub', ${playerId}, true), set_config('realtime.topic', ${`room:${room.id}`}, true)`)
-      const { rows: messages } = await tx.execute(sql`select * from realtime.messages where topic = ${`room:${room.id}`}`)
-      expect(messages.length > 0).toBe(allowed)
-    })
-  }
-  await expect(db.transaction(async (tx) => {
-    await tx.execute(sql`set local role authenticated`)
-    return tx.execute(sql`select snapshot from public.game_states`)
-  })).rejects.toMatchObject({ cause: { code: "42501" } })
-  await expect(db.transaction(async (tx) => {
-    await tx.execute(sql`set local role authenticated`)
-    return tx.execute(sql`update public.game_states set version = 0`)
-  })).rejects.toMatchObject({ cause: { code: "42501" } })
+  await database.db.execute(sql`update room_members set last_seen_at = now() - interval '1 minute'
+    where room_id = ${room.id} and player_id = ${guest}`)
+  const updated = await sync(host)
+  expect(updated.online).toEqual([host])
+  expect(updated.version).toBe(reads[0].version)
+  expect(JSON.stringify(updated)).not.toMatch(/"cards"|"deck"|"snapshot"/)
 })
 
 test("rate limits room-code attempts even when the code does not exist", async () => {
-  const requester = crypto.randomUUID()
-  tokens.set(requester, requester)
-  await database.db.execute(sql`insert into auth.users (id) values (${requester})`)
+  const requester = await createPlayer()
   const statuses = []
   for (let index = 0; index < 13; index++) {
     statuses.push((await request("/rooms/join", requester, { code: "not-a-code" })).status)
   }
   expect(statuses).toEqual([...Array<number>(12).fill(400), 429])
+})
+
+test("idle decisions persist and only the actor resumes the tournament clock", async () => {
+  const options = { blindMode: "minutes", blindInterval: 1, idleMode: true }
+  expect((await request("/rooms", host, { ...settings, ...options, blindInterval: 0 })).status).toBe(400)
+  expect((await request("/rooms", host, { ...settings, ...options, blindMode: "seconds" })).status).toBe(400)
+  const room = await json<RoomView>(await request("/rooms", host, { ...settings, ...options }), 201)
+  expect(await json<RoomView>(await request("/rooms/join", guest, { code: room.code }))).toMatchObject(options)
+  const { gameId } = await json<{ gameId: string }>(await request(`/rooms/${room.id}/start`, host, {}), 201)
+  const path = `/games/${gameId}`
+  const view = async (id: string) => json<GameView>(await request(path, id))
+
+  now += 120_000
+  expect(await view(guest)).toMatchObject({ deadline: null, actor: 0, pausedMs: turnMs, actions: [] })
+  const running = await view(host)
+  expect(running.deadline).toBe(now + turnMs)
+  now += 5000
+  expect((await view(host)).version).toBe(running.version)
+  now += 600_000
+  const paused = await view(guest)
+  expect(paused).toMatchObject({ pausedMs: turnMs - 5000, deadline: null, actions: [], actor: 0 })
+  expect(await json<GameView>(await request(path + "?away=1", host))).toMatchObject({ version: paused.version, deadline: null })
+  const [one, two] = await Promise.all([view(host), view(host)])
+  expect(one.version).toBe(two.version)
+  expect(one.deadline).toBe(now + turnMs - 5000)
+  const move = { id: crypto.randomUUID(), version: one.version, action: { type: "fold" } }
+  const result = await json<GameView>(await request(path + "/actions", host, move))
+  expect(result.actions).toHaveLength(1)
+  expect(result.phase).toBe("showdown")
+  now += showdownMs
+  expect(await view(host)).toMatchObject({ actor: 1, hand: 2, blindLevel: 1, bigBlind: 10, deadline: null })
+  const guestTurn = await view(guest)
+  for (let elapsed = 5000; elapsed < turnMs; elapsed += 5000) {
+    now += 5000
+    expect((await view(guest)).version).toBe(guestTurn.version)
+  }
+  now += 5000
+  const timedOut = await view(guest)
+  expect(timedOut.actions[0]).toMatchObject({ automatic: true, playerId: guest, action: { type: "fold" } })
+  now += showdownMs
+  expect(await view(host)).toMatchObject({ hand: 3, blindLevel: 2, smallBlind: 10, bigBlind: 20 })
+})
+
+test("action history pages across hands without exposing private state", async () => {
+  const room = await json<RoomView>(await request("/rooms", host, settings), 201)
+  await json<RoomView>(await request("/rooms/join", guest, { code: room.code }))
+  const { gameId } = await json<{ gameId: string }>(await request(`/rooms/${room.id}/start`, host, {}), 201)
+  const path = `/games/${gameId}`
+  const view = async () => json<GameView>(await request(path, host))
+  let game = await view()
+  for (let i = 0; i < 31; i++) {
+    now += turnMs
+    game = await view()
+    now += showdownMs
+    game = await view()
+  }
+  expect(game.actions).toHaveLength(30)
+  expect(game.hasOlder).toBe(true)
+  const url = `${path}/actions?before=${game.actions.at(-1)!.version}`
+  expect((await request(url, outsider)).status).toBe(404)
+  expect((await request(path + "/actions?before=-1", host)).status).toBe(400)
+  const older = await json<ActionHistory>(await request(url, guest))
+  expect(older).toEqual({ hasOlder: false, actions: [
+    { version: 0, hand: 1, playerId: host, phase: "preflop", action: { type: "fold" }, automatic: true, chips: 0 },
+  ] })
 })

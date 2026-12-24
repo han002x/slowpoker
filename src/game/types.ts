@@ -35,7 +35,23 @@ export interface HandResult {
   players: { playerId: string; won: boolean; net: number; stack: number }[]
 }
 
+export interface TableRules {
+  smallBlind: number
+  bigBlind: number
+  blindMode?: "fixed" | "hands" | "minutes"
+  blindInterval?: number
+  idleMode?: boolean
+}
+
 export interface GameState {
+  tournament?: {
+    unit: "hands" | "minutes"
+    interval: number
+    startedAt: number
+    level: number
+    maxLevel: number
+  }
+  idle?: { seenAt: number; remainingMs: number }
   phase: Exclude<GamePhase, "waiting">
   hand: number
   dealer: number
@@ -64,5 +80,6 @@ export interface GameEvent {
   playerId: string
   phase: Street
   action: PlayerAction
+  chips: number | null
   automatic: boolean
 }

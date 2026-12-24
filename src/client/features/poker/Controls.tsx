@@ -120,6 +120,9 @@ export function Controls({
           )}
           <h2>{heading}</h2>
         </div>
+        {game.pausedMs !== null && <span className="paused-clock" role="status">
+          <Clock3 size={14} /> Paused · {Math.ceil(game.pausedMs / 1000)}s left
+        </span>}
         {deadline !== null && (
           <Countdown
             deadline={deadline}
@@ -130,34 +133,36 @@ export function Controls({
       </div>
 
       {result ? (
-        <div className="result-list" aria-live="polite">
-          {result.awards.map(({ playerId: winnerId, chips: won, hand }) => {
-            const winner = game.players.find((player) => player.id === winnerId)
-            const isYourWin = Boolean(playerId && winnerId === playerId)
-            return (
-              <div
-                key={winnerId}
-                className={`result-plaque${isYourWin ? " result-plaque-you" : ""}`}
-              >
-                <span className="result-winner">
-                  {winner && <Avatar player={winner} className="result-avatar" />}
-                  <strong>{winner?.name}</strong>
-                </span>
-                <span className="result-payout">
-                  <ChipStack amount={won} size="sm" maxChips={4} />
-                  <span>
-                    {hand && <span className="muted">{hand} · </span>}
-                    <span className="positive">+{chips.format(won)} chips</span>
+        <>
+          <div className="result-list" aria-live="polite" tabIndex={result.awards.length > 1 ? 0 : undefined}>
+            {result.awards.map(({ playerId: winnerId, chips: won, hand }) => {
+              const winner = game.players.find((player) => player.id === winnerId)
+              const isYourWin = Boolean(playerId && winnerId === playerId)
+              return (
+                <div
+                  key={winnerId}
+                  className={`result-plaque${isYourWin ? " result-plaque-you" : ""}`}
+                >
+                  <span className="result-winner">
+                    {winner && <Avatar player={winner} className="result-avatar" />}
+                    <strong>{winner?.name}</strong>
                   </span>
-                </span>
-              </div>
-            )
-          })}
+                  <span className="result-payout">
+                    <ChipStack amount={won} size="sm" maxChips={4} />
+                    <span>
+                      {hand && <span className="muted">{hand} · </span>}
+                      <span className="positive">+{chips.format(won)} chips</span>
+                    </span>
+                  </span>
+                </div>
+              )
+            })}
+          </div>
           {phase === "showdown" && <p className="muted result-note">The next hand starts automatically.</p>}
-        </div>
+        </>
       ) : legal ? (
         <>
-          <div className="telemetry-strip" aria-hidden="true">
+          <div className="telemetry-strip">
             <div>
               <span>Pot</span>
               <strong>{chips.format(game.pot)}</strong>
@@ -176,47 +181,46 @@ export function Controls({
 
           {legal.raise && (
             <div className="raise-console">
-              <div className="raise-console-top">
-                <label className="raise-slider" style={{ "--slider-pct": `${sliderPct}%` } as CSSProperties}>
-                  <span className="raise-readout">
-                    <span className="raise-caption">Raise to</span>
-                    <span className="raise-amount-chip">
-                      <ChipStack amount={raise} size="sm" maxChips={4} />
-                      <strong>{chips.format(raise)}</strong>
-                    </span>
+              <div className="raise-slider" style={{ "--slider-pct": `${sliderPct}%` } as CSSProperties}>
+                <label className="raise-readout" htmlFor="raise-range-input">
+                  <span className="raise-caption">Raise to</span>
+                  <span className="raise-amount-chip">
+                    <ChipStack amount={raise} size="sm" maxChips={4} />
+                    <strong>{chips.format(raise)}</strong>
                   </span>
-                  <div className="raise-track-row">
-                    <button
-                      type="button"
-                      className="step-btn-3d"
-                      aria-label="Decrease raise"
-                      disabled={busy || raise <= legal.raise.min}
-                      onClick={() => setRaise((prev) => clampRaise(prev - game.bigBlind))}
-                    >
-                      <Minus size={14} />
-                    </button>
-                    <div className="range-well-3d">
-                      <input
-                        aria-label="Raise to"
-                        type="range"
-                        min={legal.raise.min}
-                        max={legal.raise.max}
-                        value={raise}
-                        onChange={(event) => setRaise(event.currentTarget.valueAsNumber)}
-                        disabled={busy}
-                      />
-                    </div>
-                    <button
-                      type="button"
-                      className="step-btn-3d"
-                      aria-label="Increase raise"
-                      disabled={busy || raise >= legal.raise.max}
-                      onClick={() => setRaise((prev) => clampRaise(prev + game.bigBlind))}
-                    >
-                      <Plus size={14} />
-                    </button>
-                  </div>
                 </label>
+                <div className="raise-track-row">
+                  <button
+                    type="button"
+                    className="step-btn-3d"
+                    aria-label="Decrease raise"
+                    disabled={busy || raise <= legal.raise.min}
+                    onClick={() => setRaise((prev) => clampRaise(prev - game.bigBlind))}
+                  >
+                    <Minus size={14} />
+                  </button>
+                  <div className="range-well-3d">
+                    <input
+                      id="raise-range-input"
+                      aria-label="Raise to"
+                      type="range"
+                      min={legal.raise.min}
+                      max={legal.raise.max}
+                      value={raise}
+                      onChange={(event) => setRaise(event.currentTarget.valueAsNumber)}
+                      disabled={busy}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    className="step-btn-3d"
+                    aria-label="Increase raise"
+                    disabled={busy || raise >= legal.raise.max}
+                    onClick={() => setRaise((prev) => clampRaise(prev + game.bigBlind))}
+                  >
+                    <Plus size={14} />
+                  </button>
+                </div>
               </div>
               {presets.length > 1 && (
                 <div className="raise-presets" role="group" aria-label="Quick raise amounts">
@@ -279,7 +283,9 @@ export function Controls({
           <span className="thinking-dots" aria-hidden="true">
             <i /><i /><i />
           </span>
-          <p className="muted">Wait for the next action.</p>
+          <p className="muted">{game.pausedMs !== null
+            ? "Play resumes when this player returns to the table."
+            : "Wait for the next action."}</p>
         </div>
       )}
     </section>

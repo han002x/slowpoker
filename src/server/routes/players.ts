@@ -6,7 +6,7 @@ import { idSchema, profileSchema } from "../../shared/schemas"
 import { body, fail, validate } from "../http"
 import type { ApiEnvironment, Dependencies } from "../http"
 import { requireMember } from "../membership"
-import { limit, playerProfile } from "../middleware/auth"
+import { limit } from "../middleware/auth"
 
 const totals = {
   handsPlayed: sql<number>`count(${gameResults.hand})`.mapWith(Number),
@@ -21,12 +21,16 @@ function withWinRate(player: Omit<Standing, "winRate">): Standing {
 export function playerRoutes({ db }: Dependencies) {
   const route = new Hono<ApiEnvironment>()
 
-  route.get("/profile", async (context) => context.json(await playerProfile(db, context.get("playerId"))))
+  route.get("/profile", async (context) => {
+    const [profile] = await db.select().from(profiles).where(eq(profiles.id, context.get("playerId")))
+    if (!profile) fail(404, "Player not found")
+    return context.json(profile)
+  })
   route.patch("/profile", limit(db, "profile", 12), async (context) => {
     const profile = await body(context, profileSchema)
     const id = context.get("playerId")
-    const [updated] = await db.insert(profiles).values({ id, ...profile })
-      .onConflictDoUpdate({ target: profiles.id, set: profile }).returning()
+    const [updated] = await db.update(profiles).set(profile).where(eq(profiles.id, id)).returning()
+    if (!updated) fail(404, "Player not found")
     return context.json(updated)
   })
 

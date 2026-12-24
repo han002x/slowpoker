@@ -1,8 +1,9 @@
 import { expect, test } from "@playwright/test"
 
 test("two players join, complete hands, reload and see persistent results", async ({ browser, baseURL }) => {
-  const desktop = await browser.newContext({ baseURL, viewport: { width: 1380, height: 920 } })
+  const desktop = await browser.newContext({ baseURL, viewport: { width: 1280, height: 720 } })
   const mobile = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
+  const outsider = await browser.newContext({ baseURL })
   const host = await desktop.newPage()
   const guest = await mobile.newPage()
   const errors: string[] = []
@@ -10,6 +11,8 @@ test("two players join, complete hands, reload and see persistent results", asyn
 
   try {
     await host.goto("/")
+    await expect(host.getByRole("region", { name: "My tables" })).toBeInViewport({ ratio: 1 })
+    expect(await host.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(720)
     await host.getByRole("button", { name: "Create room" }).click()
     const dialog = host.getByRole("dialog")
     await dialog.getByLabel("Room name").fill("Friday Poker")
@@ -17,13 +20,21 @@ test("two players join, complete hands, reload and see persistent results", asyn
     await dialog.getByRole("button", { name: "Create room" }).click()
     await expect(host.getByRole("heading", { name: "Friday Poker" })).toBeVisible()
     const invitation = await host.getByLabel("Invitation address").inputValue()
+    const outsiderPage = await outsider.newPage()
+    await outsiderPage.goto(host.url())
+    await expect(outsiderPage.getByRole("alert")).toHaveText("Room not found")
+
+    const guestProfile = guest.waitForResponse((response) => response.url().endsWith("/api/profile") && response.ok())
     await guest.goto(invitation)
     await guest.getByRole("button", { name: "Join room" }).click()
     await expect(guest.getByRole("heading", { name: "Friday Poker" })).toBeVisible()
+    const { id: guestId } = await (await guestProfile).json()
     await expect(host.getByText("2 online")).toBeVisible()
     await host.getByRole("button", { name: "Start game", exact: true }).click()
 
     await expect(host.getByRole("heading", { name: "Your turn" })).toBeVisible()
+    await expect(host.getByRole("button", { name: "Raise", exact: true })).toBeInViewport({ ratio: 1 })
+    expect(await host.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(720)
     await expect(guest.getByTestId("opponent-seat").getByLabel("Hidden card")).toHaveCount(2)
     await expect(host.getByTestId("your-seat").getByLabel("Your cards")).toBeVisible()
     await host.getByRole("button", { name: "Fold", exact: true }).click()
@@ -33,6 +44,7 @@ test("two players join, complete hands, reload and see persistent results", asyn
     await expect(guest.getByText("Hand 2", { exact: true })).toBeVisible()
     await guest.reload()
     await expect(guest.getByRole("heading", { name: "Your turn" })).toBeVisible()
+    await expect(guest.getByRole("button", { name: "Call 5", exact: true })).toBeInViewport({ ratio: 1 })
     await expect(guest.getByTestId("your-seat").getByLabel("Your cards")).toBeVisible()
     await guest.getByRole("button", { name: "Call 5", exact: true }).click()
     await host.getByRole("button", { name: "Check", exact: true }).click()
@@ -57,14 +69,98 @@ test("two players join, complete hands, reload and see persistent results", asyn
     await expect(guest.getByRole("table").locator("tbody tr").first()).toBeVisible()
 
     await guest.goto("/profile")
+    await expect(guest.getByLabel("Player ID", { exact: true })).toHaveValue(guestId)
     await guest.getByLabel("Display name").fill("River Fox")
     await guest.getByRole("button", { name: "plum" }).click()
     await guest.getByRole("button", { name: "Save profile" }).click()
     await expect(guest.getByRole("heading", { name: "River Fox" })).toBeVisible()
     await expect(guest.getByRole("heading", { name: "Session results" })).toBeVisible()
     await expect(guest.getByRole("cell", { name: /Friday Poker/ })).toBeVisible()
+    await guest.reload()
+    await expect(guest.getByLabel("Player ID", { exact: true })).toHaveValue(guestId)
+    const result = guest.getByRole("row").filter({ hasText: "Friday Poker" })
+    await expect(result.getByRole("cell").nth(1)).toHaveText("2")
+    await guest.getByRole("link", { name: "Lobby", exact: true }).click()
+    const tables = guest.getByRole("region", { name: "My tables" })
+    await expect(tables.getByText("In progress")).toBeVisible()
+    await tables.getByRole("link", { name: "Friday Poker" }).click()
+    await expect(guest.getByRole("heading", { name: "Friday Poker" })).toBeVisible()
     expect(errors).toEqual([])
   } finally {
-    await Promise.all([desktop.close(), mobile.close()])
+    await Promise.all([desktop.close(), mobile.close(), outsider.close()])
+  }
+})
+
+test("players get a browser-specific ID automatically on simultaneous first visits", async ({ browser, baseURL }) => {
+  const player = await browser.newContext({ baseURL })
+  const other = await browser.newContext({ baseURL })
+  try {
+    await player.grantPermissions(["clipboard-read", "clipboard-write"])
+    const [first, second, third] = await Promise.all([player.newPage(), player.newPage(), other.newPage()])
+    await second.route("**/api/profile", (route) => route.fulfill({
+      status: 503, json: { error: "Player profile is temporarily unavailable" },
+    }), { times: 1 })
+    await Promise.all([first.goto("/profile"), second.goto("/profile"), third.goto("/rankings")])
+
+    const firstId = first.getByLabel("Player ID", { exact: true })
+    await expect(firstId).toHaveValue(/^[\da-f-]{36}$/)
+    const id = await firstId.inputValue()
+    await expect(second.getByRole("alert")).toHaveText("Player profile is temporarily unavailable")
+    await second.getByRole("button", { name: "Try again" }).click()
+    await expect(second.getByLabel("Player ID", { exact: true })).toHaveValue(id)
+    await first.getByRole("button", { name: "Copy player ID" }).click()
+    await expect(first.getByText("Player ID copied.")).toBeVisible()
+    expect(await first.evaluate(() => navigator.clipboard.readText())).toBe(id)
+
+    await expect(third.getByRole("heading", { name: "Leaderboard", exact: true })).toBeVisible()
+    await third.getByRole("link", { name: "Profile", exact: true }).click()
+    const otherId = third.getByLabel("Player ID", { exact: true })
+    await expect(otherId).toHaveValue(/^[\da-f-]{36}$/)
+    await expect(otherId).not.toHaveValue(id)
+  } finally {
+    await Promise.all([player.close(), other.close()])
+  }
+})
+
+test("a tournament waits for a disconnected player and records the return to play", async ({ browser, baseURL }) => {
+  const hostContext = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
+  const guestContext = await browser.newContext({ baseURL })
+  const host = await hostContext.newPage()
+  const guest = await guestContext.newPage()
+  try {
+    await host.goto("/")
+    await host.getByRole("button", { name: "Create room" }).click()
+    const dialog = host.getByRole("dialog")
+    await dialog.getByLabel("Room name").fill("Slow tournament")
+    await dialog.getByLabel("Game mode").selectOption("tournament")
+    await dialog.getByLabel("Double blinds every").fill("1")
+    await dialog.getByLabel("Level unit").selectOption("hands")
+    await dialog.getByRole("checkbox", { name: /Idle mode/ }).check()
+    expect(await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
+    await dialog.getByRole("button", { name: "Create room" }).click()
+    await guest.goto(await host.getByLabel("Invitation address").inputValue())
+    await guest.getByRole("button", { name: "Join room" }).click()
+    await expect(host.getByText("2 online")).toBeVisible()
+    await host.getByRole("button", { name: "Start game" }).click()
+    await expect(host.locator(".turn-clock")).toBeVisible()
+    await expect(guest.locator(".turn-clock")).toBeVisible()
+    const url = host.url()
+    await host.close()
+    await expect(guest.getByText(/Paused ·/)).toBeVisible({ timeout: 16_000 })
+    const returning = await hostContext.newPage()
+    await returning.goto(url)
+    await expect(guest.locator(".turn-clock")).toBeVisible()
+    await returning.getByRole("button", { name: "Call 5" }).click()
+    await guest.getByRole("button", { name: "Fold", exact: true }).click()
+    await expect(returning.getByText("Blinds 10 / 20")).toBeVisible()
+    await expect(guest.getByText(/Tournament · Level 2/)).toBeVisible()
+    await returning.reload()
+    const history = returning.getByRole("region", { name: "Action history" })
+    await expect(history.getByRole("listitem")).toHaveCount(2)
+    await expect(history.getByRole("listitem").first()).toContainText("Folded")
+    await expect(history.getByRole("listitem").last()).toContainText("Called 5")
+    expect(await returning.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  } finally {
+    await Promise.all([hostContext.close(), guestContext.close()])
   }
 })

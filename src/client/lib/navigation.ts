@@ -13,8 +13,3 @@ export function navigate(path: string) {
   window.dispatchEvent(new PopStateEvent("popstate"))
   window.scrollTo(0, 0)
 }
-
-export function openRoom(id: string, playerId: string) {
-  localStorage.setItem(`slowpoker.room.${playerId}`, id)
-  navigate(`/room/${id}`)
-}

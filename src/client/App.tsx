@@ -1,13 +1,12 @@
-import { Suspense, lazy, useCallback, useEffect, useState } from "react"
+import { Suspense, lazy, useEffect, useState } from "react"
 import type { MouseEvent, PropsWithChildren } from "react"
-import type { Session } from "@supabase/supabase-js"
 import { CircleUserRound, LayoutGrid, Trophy } from "lucide-react"
 import type { Profile } from "../shared/contracts"
 import { Avatar, Button, ErrorText } from "./components/ui"
 import Lobby from "./features/lobby/Lobby"
 import { api, formatError } from "./lib/api"
 import { navigate, useLocation } from "./lib/navigation"
-import { requireSupabase, supabase } from "./lib/supabase"
+import { ensurePlayerSession } from "./lib/session"
 
 const Room = lazy(() => import("./features/poker/Room"))
 const Leaderboards = lazy(() => import("./features/leaderboard/Leaderboards"))
@@ -28,77 +27,45 @@ export function App() {
   const roomId = pathname.match(/^\/room\/([^/]+)\/?$/)?.[1]
   const rankings = pathname === "/rankings"
   const profilePage = pathname === "/profile"
-  const [session, setSession] = useState<Session | null>(null)
-  const [ready, setReady] = useState(!supabase)
-  const [profile, setProfile] = useState<Profile | null>(null)
+  const [player, setProfile] = useState<Profile | null>(null)
   const [error, setError] = useState("")
-  const [starting, setStarting] = useState(false)
-
-  useEffect(() => {
-    if (!supabase) return
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, next) => {
-      setSession(next)
-      setReady(true)
-    })
-    return () => subscription.unsubscribe()
-  }, [])
-
-  const playerId = session?.user.id
+  const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     let active = true
-    setProfile(null)
-    if (playerId) {
-      void api<Profile>("/profile").then((current) => {
-        if (active) setProfile(current)
-      }).catch((error: unknown) => { if (active) setError(formatError(error)) })
-    }
+    void ensurePlayerSession().then(() => api<Profile>("/profile")).then((current) => {
+      if (active) setProfile(current)
+    }).catch((error: unknown) => { if (active) setError(formatError(error)) })
     return () => { active = false }
-  }, [playerId])
+  }, [attempt])
 
-  const ensureSession = useCallback(async () => {
-    const auth = requireSupabase().auth
-    const current = await auth.getSession()
-    if (current.data.session) return current.data.session
-    const { data, error } = await auth.signInAnonymously()
-    if (error || !data.session) throw error ?? new Error("Unable to start a guest session.")
-    setSession(data.session)
-    return data.session
-  }, [])
-
-  async function startGuest() {
-    setStarting(true)
+  function retry() {
     setError("")
-    try { await ensureSession() } catch (error) { setError(formatError(error)) } finally { setStarting(false) }
+    setAttempt((current) => current + 1)
   }
 
-  const requiresPlayer = Boolean(roomId || rankings)
   return <>
     <header className="site-header"><div className="header-inner">
-      <Link href="/" className="brand"><span className="brand-mark">♠</span><span>slow<span>poker</span></span></Link>
+      <Link href="/" className="brand"><span className="brand-mark" aria-hidden="true" /><span>slow<span>poker</span></span></Link>
       <nav className="main-nav" aria-label="Main navigation">
         <Link href="/" current={!rankings && !profilePage}><LayoutGrid size={16} /> Lobby</Link>
         <Link href="/rankings" current={rankings}><Trophy size={16} /> <span>Leaderboard</span></Link>
       </nav>
       <Link href="/profile" className="profile-link" label="Profile" current={profilePage}>
-        {profile ? <Avatar player={profile} /> : <CircleUserRound size={22} />}
-        <span>{profile?.name ?? "Profile"}</span>
+        {player ? <Avatar player={player} /> : <CircleUserRound size={22} />}
+        <span>{player?.name ?? "Profile"}</span>
       </Link>
     </div></header>
-    {error && <div className="page app-error"><ErrorText>{error}</ErrorText></div>}
     <Suspense fallback={<main className="page loading" role="status">Loading…</main>}>
-      {!ready && requiresPlayer ? <main className="page loading" role="status">Restoring session…</main>
-        : requiresPlayer && !session ? <main className="page"><section className="surface sign-in-gate">
-          <h1>{rankings ? "Poker leaderboard" : "Join the table"}</h1>
-          <p className="muted">{rankings ? "Enter as a guest or sign in to view the rankings." : "Sign in to the account that joined this private room, or use its invitation code from the lobby."}</p>
-          {rankings ? <Button onClick={startGuest} disabled={starting}>{starting ? "Connecting…" : "Continue as guest"}</Button>
-            : <Button onClick={() => navigate("/")}>Go to lobby</Button>}
-          <Button variant="ghost" onClick={() => navigate("/profile")}>Sign in</Button>
+      {error ? <main className="page inner-page"><section className="surface content-panel">
+          <ErrorText>{error}</ErrorText>
+          <Button variant="outline" onClick={retry}>Try again</Button>
         </section></main>
-        : roomId && session ? <Room key={`${roomId}:${session.user.id}`} roomId={roomId} playerId={session.user.id} />
-        : rankings ? <Leaderboards />
-        : profilePage ? <ProfilePage session={session} profile={profile} onProfile={setProfile} ensureSession={ensureSession} />
-        : <Lobby key={query ?? ""} ensureSession={ensureSession} playerId={playerId} invite={new URLSearchParams(query).get("join") ?? undefined} />}
+        : !player ? <main className="page loading" role="status">Loading your player profile…</main>
+        : roomId ? <Room key={`${roomId}:${player.id}`} roomId={roomId} playerId={player.id} />
+        : rankings ? <Leaderboards key={player.id} />
+        : profilePage ? <ProfilePage key={player.id} profile={player} onProfile={setProfile} />
+        : <Lobby key={`${player.id}:${query ?? ""}`} invite={new URLSearchParams(query).get("join") ?? undefined} />}
     </Suspense>
-    <footer className="site-footer page"><span><span className="footer-spade">♠</span> Slowpoker</span><span>Private tables · Virtual chips</span></footer>
+    {!roomId && <footer className="site-footer page"><span><span className="brand-mark" aria-hidden="true" /> Slowpoker</span><span>Private tables · Virtual chips</span></footer>}
   </>
 }

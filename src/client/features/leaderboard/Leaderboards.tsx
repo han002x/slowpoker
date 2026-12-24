@@ -19,7 +19,7 @@ export default function Leaderboards() {
     return () => { active = false }
   }, [room])
 
-  return <main className="page inner-page">
+  return <main className="page inner-page rankings-page">
     <div className="page-heading"><span className="eyebrow"><Trophy size={16} /> Standings</span>
       <h1>{room ? "Room leaderboard" : "Leaderboard"}</h1>
       <p className="muted">{room ? "Rankings from completed hands at this table." : "All-time rankings by net virtual chips won."}</p>
@@ -30,13 +30,14 @@ export default function Leaderboards() {
     </div>}
     <ErrorText>{error}</ErrorText>
     <section className="surface rankings-panel" aria-label="Rankings">
-      {data?.length ? <div className="scroll-table"><table>
-        <thead><tr><th scope="col">Rank</th><th scope="col">Player</th><th scope="col">Hands</th>
-          <th scope="col">Won</th><th scope="col">Win rate</th><th scope="col">Net chips</th></tr></thead>
-        <tbody>{data.map((player, index) => <tr key={player.id}>
-          <td>{index + 1}</td><td><span className="player-label"><Avatar player={player} />{player.name}</span></td>
-          <td>{player.handsPlayed}</td><td>{player.handsWon}</td><td>{Math.round(player.winRate * 100)}%</td>
-          <td className={player.netChips > 0 ? "positive" : ""}>{player.netChips > 0 ? "+" : ""}{chips.format(player.netChips)}</td>
+      {data?.length ? <div className="scroll-table" role="region" aria-label="Rankings table" tabIndex={0}><table className="data-table standings-table" role="table">
+        <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Rank</th><th scope="col" role="columnheader">Player</th><th scope="col" role="columnheader">Hands</th>
+          <th scope="col" role="columnheader">Won</th><th scope="col" role="columnheader">Win rate</th><th scope="col" role="columnheader">Net chips</th></tr></thead>
+        <tbody role="rowgroup">{data.map((player, index) => <tr role="row" key={player.id}>
+          <td role="cell">{index + 1}</td><td role="cell"><span className="player-label"><Avatar player={player} /><span>{player.name}</span></span></td>
+          <td role="cell" data-label="Hands">{player.handsPlayed}</td><td role="cell" data-label="Won">{player.handsWon}</td>
+          <td role="cell" data-label="Win rate">{Math.round(player.winRate * 100)}%</td>
+          <td role="cell" data-label="Net chips" className={player.netChips > 0 ? "positive" : ""}>{player.netChips > 0 ? "+" : ""}{chips.format(player.netChips)}</td>
         </tr>)}</tbody>
       </table></div> : !error && <p className="empty-state muted">{data ? "Rankings appear after the first completed hand." : "Loading rankings…"}</p>}
     </section>

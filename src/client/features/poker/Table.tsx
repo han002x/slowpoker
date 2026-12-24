@@ -9,14 +9,14 @@ import { Avatar } from "../../components/ui"
 import { chips } from "../../lib/api"
 
 const positions: Record<number, [number, number][]> = {
-  1: [[50, 85]],
-  2: [[50, 85], [50, 16]],
-  3: [[50, 85], [20, 23], [80, 23]],
-  4: [[50, 85], [13, 49], [50, 16], [87, 49]],
-  5: [[50, 85], [15, 69], [24, 18], [76, 18], [85, 69]],
-  6: [[50, 85], [16, 73], [15, 29], [50, 16], [85, 29], [84, 73]],
-  7: [[50, 85], [19, 76], [12, 48], [28, 17], [72, 17], [88, 48], [81, 76]],
-  8: [[50, 85], [19, 76], [12, 48], [22, 22], [50, 15], [78, 22], [88, 48], [81, 76]],
+  1: [[50, 86]],
+  2: [[50, 86], [50, 15]],
+  3: [[50, 86], [20, 22], [80, 22]],
+  4: [[50, 86], [13, 49], [50, 15], [87, 49]],
+  5: [[50, 86], [15, 70], [24, 17], [76, 17], [85, 70]],
+  6: [[50, 86], [16, 74], [15, 27], [50, 15], [85, 27], [84, 74]],
+  7: [[50, 86], [18, 77], [11, 48], [28, 16], [72, 16], [89, 48], [82, 77]],
+  8: [[50, 86], [18, 77], [11, 48], [21, 18], [50, 14], [79, 18], [89, 48], [82, 77]],
 }
 
 const phaseNames = {
@@ -33,9 +33,9 @@ const streetSteps = ["preflop", "flop", "turn", "river", "showdown"] as const
 function betDirection(left: number, top: number, isHeroSlot: boolean) {
   if (isHeroSlot) return "hero"
   if (top <= 31) return "down"
-  if (left < 30) return "right"
-  if (left > 70) return "left"
-  return "up"
+  if (top < 62) return left < 50 ? "down-right" : "down-left"
+  if (left < 50) return "up-right"
+  return "up-left"
 }
 
 function shortActionTag(action: PlayerAction) {
@@ -195,9 +195,7 @@ export const Table = memo(function Table({
             </>
           ) : (
             <div className="table-waiting">
-              <div className="waiting-emblem" aria-hidden="true">
-                <ChipStack amount={130} size="md" maxChips={4} />
-              </div>
+              <span className="brand-mark waiting-emblem" aria-hidden="true" />
               <span className="eyebrow">Texas Hold’em</span>
               <strong>Waiting for the deal</strong>
             </div>
@@ -289,6 +287,13 @@ export const Table = memo(function Table({
                 <div className="seat-copy">
                   <strong title={player.name}>{label}</strong>
                   {current && <span className="seat-stack">{chips.format(current.stack)}</span>}
+                  {current && current.streetChips > 0 && (
+                    <span className="seat-bet" title="Street contribution" key={`${game?.phase}-${current.streetChips}`}>
+                      <ChipStack amount={current.streetChips} size="sm" maxChips={4} />
+                      <span className="sr-only">Street contribution</span>
+                      <span>{chips.format(current.streetChips)}</span>
+                    </span>
+                  )}
                 </div>
                 {game?.dealer === player.seat && <DealerPuck />}
                 {showSb && <BlindToken kind="SB" />}
@@ -300,16 +305,6 @@ export const Table = memo(function Table({
                 )}
               </div>
 
-              {current && current.streetChips > 0 && (
-                <span
-                  className="seat-bet"
-                  title="Street contribution"
-                  key={`${game.phase}-${current.streetChips}`}
-                >
-                  <ChipStack amount={current.streetChips} size="sm" maxChips={4} />
-                  <span>{chips.format(current.streetChips)}</span>
-                </span>
-              )}
             </div>
           )
         })}

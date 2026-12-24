@@ -1,13 +1,11 @@
 import { useEffect, useRef, useState } from "react"
 import type { PlayerAction } from "../../../game/types"
-import type { GameView, RoomView } from "../../../shared/contracts"
-import { changeSchema } from "../../../shared/schemas"
-import { api, formatError } from "../../lib/api"
-import { supabase } from "../../lib/supabase"
+import type { GameView, RoomSync, RoomView } from "../../../shared/contracts"
+import { api, ApiError, formatError } from "../../lib/api"
 
-type Refresh = "game" | "room"
+type Refresh = "game" | "room" | "poll"
 
-export function useRoom(roomId: string, playerId: string) {
+export function useRoom(roomId: string) {
   const [room, setRoom] = useState<RoomView | null>(null)
   const [game, setGame] = useState<GameView | null>(null)
   const [online, setOnline] = useState<string[]>([])
@@ -16,40 +14,44 @@ export function useRoom(roomId: string, playerId: string) {
   const controls = useRef<{ refresh: (kind: Refresh) => Promise<void>; applyGame: (game: GameView) => void }>(null)
 
   useEffect(() => {
-    if (!supabase) { setError("Supabase is not configured."); return }
-    const client = supabase
     let active = true
     let latestRoom: RoomView | null = null
     let latestGame: GameView | null = null
     let waiting: Refresh | null = null
     let running = false
+    let reconnecting = false
+    let pollAllowed = true
     let timer: ReturnType<typeof setTimeout> | undefined
+    let pollTimer: ReturnType<typeof setTimeout> | undefined
 
     function applyGame(next: GameView) {
-      if (!active || next.id !== latestRoom?.game?.id || (latestGame && latestGame.version >= next.version)) return
+      if (!active || next.id !== latestRoom?.game?.id || (latestGame && latestGame.version > next.version)) return
+      clearTimeout(timer)
+      if (next.refreshAt !== null && !(latestRoom.idleMode && document.hidden)) {
+        timer = setTimeout(() => { void refresh("game") }, Math.max(150, next.refreshAt - next.serverTime + 120))
+      }
+      if (latestGame?.version === next.version) return
       latestGame = next
       setGame(next)
       if (next.phase === "completed" && latestRoom?.game?.status === "playing") {
         latestRoom = { ...latestRoom, game: { id: next.id, status: "completed" } }
         setRoom(latestRoom)
       }
-      clearTimeout(timer)
-      if (next.deadline !== null) {
-        timer = setTimeout(() => { void refresh("game") }, Math.max(150, next.deadline - next.serverTime + 120))
-      }
     }
 
     async function refresh(kind: Refresh) {
       if (!active) return
-      waiting = waiting === "room" ? waiting : kind
+      if (kind === "poll" && (running || !pollAllowed)) return
+      waiting = waiting === "room" ? "room" : kind
       if (running) return
       running = true
       while (waiting && active) {
         const task: Refresh = waiting
         waiting = null
         try {
-          if (task === "room" || !latestRoom) {
-            const next = await api<RoomView>(`/rooms/${roomId}`)
+          let version: number | null = null
+          if (task !== "game" || !latestRoom || reconnecting) {
+            const { room: next, online, version: serverVersion } = await api<RoomSync>(`/rooms/${roomId}/sync`, { method: "POST" })
             if (!active) break
             if (latestRoom?.game?.id !== next.game?.id) {
               latestGame = null
@@ -58,20 +60,28 @@ export function useRoom(roomId: string, playerId: string) {
             }
             latestRoom = next
             setRoom(next)
+            setOnline(online)
+            version = serverVersion
           }
-          if (latestRoom.game?.id) {
-            const current = await api<GameView>(`/games/${latestRoom.game.id}`)
-            if (!active) break
-            const unchanged = latestGame?.version === current.version
+          if (latestRoom.game?.id && (task !== "poll" || reconnecting || !latestGame ||
+            (version !== null && version > latestGame.version))) {
+            const away = latestRoom.idleMode && document.hidden ? "?away=1" : ""
+            const current = await api<GameView>(`/games/${latestRoom.game.id}${away}`)
             applyGame(current)
-            if (unchanged && current.deadline !== null && task === "game") {
-              clearTimeout(timer)
-              timer = setTimeout(() => { void refresh("game") }, Math.max(150, current.deadline - current.serverTime + 120))
-            }
           }
+          if (!active) break
+          reconnecting = false
+          pollAllowed = true
+          setConnection("live")
           setError("")
         } catch (error) {
-          if (active) setError(formatError(error))
+          if (active) {
+            reconnecting = true
+            pollAllowed = !(error instanceof ApiError && (error.status === 401 || error.status === 404))
+            setConnection("reconnecting")
+            setOnline([])
+            setError(formatError(error))
+          }
         }
       }
       running = false
@@ -81,42 +91,21 @@ export function useRoom(roomId: string, playerId: string) {
     const recover = () => { if (document.visibilityState === "visible") void refresh("room") }
     window.addEventListener("online", recover)
     document.addEventListener("visibilitychange", recover)
-    const channel = client.channel(`room:${roomId}`, { config: { private: true, presence: { key: playerId } } })
-    channel.on("broadcast", { event: "change" }, ({ payload }) => {
-      const parsed = changeSchema.safeParse(payload)
-      if (!parsed.success || !parsed.data.gameId || parsed.data.gameId !== latestRoom?.game?.id) {
-        void refresh("room")
-      } else if (!latestGame || (parsed.data.version ?? 0) > latestGame.version) {
-        void refresh("game")
-      }
-    }).on("presence", { event: "sync" }, () => {
-      if (active) setOnline(Object.keys(channel.presenceState()))
-    })
-    void client.realtime.setAuth().then(() => {
-      if (!active) return
-      channel.subscribe((status) => {
-        if (!active) return
-        if (status === "SUBSCRIBED") {
-          setConnection("live")
-          void channel.track({})
-          void refresh("room")
-        } else {
-          setConnection("reconnecting")
-          setOnline([])
-        }
-      })
-    }).catch(() => { if (active) setConnection("reconnecting") })
-    void refresh("room")
+    async function poll(kind: "room" | "poll") {
+      await refresh(kind)
+      if (active) pollTimer = setTimeout(() => { void poll("poll") }, 1000)
+    }
+    void poll("room")
 
     return () => {
       active = false
       controls.current = null
       clearTimeout(timer)
+      clearTimeout(pollTimer)
       window.removeEventListener("online", recover)
       document.removeEventListener("visibilitychange", recover)
-      void client.removeChannel(channel)
     }
-  }, [roomId, playerId])
+  }, [roomId])
 
   return {
     room, game, error, connection, online,

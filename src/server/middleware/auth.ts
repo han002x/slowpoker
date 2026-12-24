@@ -1,40 +1,60 @@
-import { createClient } from "@supabase/supabase-js"
+import { createHash, randomBytes, randomUUID } from "node:crypto"
+import { getCookie, setCookie } from "hono/cookie"
 import { createMiddleware } from "hono/factory"
-import { eq, sql } from "drizzle-orm"
+import type { Context } from "hono"
+import { and, eq, gt, sql } from "drizzle-orm"
 import type { Database } from "../../db/client"
-import { profiles, rateLimits } from "../../db/schema"
-import { idSchema } from "../../shared/schemas"
+import { playerSessions, profiles, rateLimits } from "../../db/schema"
 import { fail } from "../http"
-import type { ApiEnvironment, VerifyToken } from "../http"
+import type { ApiEnvironment } from "../http"
 
-export function supabaseVerifier(url: string, key: string): VerifyToken {
-  const supabase = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } })
-  return async (token) => {
-    const { data, error } = await supabase.auth.getUser(token)
-    if (error && (!error.status || error.status >= 500)) fail(503, "Authentication is temporarily unavailable")
-    return data.user?.id ?? null
-  }
+const cookieName = "slowpoker_session"
+const sessionSeconds = 365 * 24 * 60 * 60
+const hashToken = (token: string) => createHash("sha256").update(token).digest("hex")
+
+function sessionToken(context: Context) {
+  const token = getCookie(context, cookieName)
+  return token && /^[A-Za-z0-9_-]{43}$/.test(token) ? token : undefined
 }
 
-export function requirePlayer(verify: VerifyToken) {
+function activeSession(token: string) {
+  return and(eq(playerSessions.tokenHash, hashToken(token)), gt(playerSessions.expiresAt, sql`now()`))
+}
+
+export async function startSession(context: Context, db: Database) {
+  let token = sessionToken(context)
+  const expiresAt = new Date(Date.now() + sessionSeconds * 1000)
+  const [existing] = token
+    ? await db.update(playerSessions).set({ expiresAt }).where(activeSession(token)).returning({ id: playerSessions.playerId })
+    : []
+  if (!existing || !token) {
+    const newToken = randomBytes(32).toString("base64url")
+    const playerId = randomUUID()
+    await db.transaction(async (tx) => {
+      await tx.insert(profiles).values({ id: playerId, name: `Guest ${playerId.slice(0, 4).toUpperCase()}` })
+      await tx.insert(playerSessions).values({ tokenHash: hashToken(newToken), playerId, expiresAt })
+    })
+    token = newToken
+  }
+  setCookie(context, cookieName, token, {
+    httpOnly: true,
+    secure: new URL(context.req.url).protocol === "https:",
+    sameSite: "Strict",
+    path: "/api",
+    maxAge: sessionSeconds,
+  })
+  return context.json({ ok: true }, existing ? 200 : 201)
+}
+
+export function requirePlayer(db: Database) {
   return createMiddleware<ApiEnvironment>(async (context, next) => {
-    const token = context.req.header("Authorization")?.match(/^Bearer ([^\s]+)$/i)?.[1]
-    if (!token) fail(401, "Sign in to continue")
-    const playerId = await verify(token)
-    if (!idSchema.safeParse(playerId).success || !playerId) fail(401, "Your session has expired")
-    context.set("playerId", playerId)
+    const token = sessionToken(context)
+    if (!token) fail(401, "Your player session is unavailable. Refresh to reconnect.")
+    const [session] = await db.select({ playerId: playerSessions.playerId }).from(playerSessions).where(activeSession(token))
+    if (!session) fail(401, "Your player session has expired. Refresh to reconnect.")
+    context.set("playerId", session.playerId)
     await next()
   })
-}
-
-export async function playerProfile(db: Database, id: string) {
-  const [existing] = await db.select().from(profiles).where(eq(profiles.id, id))
-  if (existing) return existing
-  const [created] = await db.insert(profiles).values({ id, name: `Guest ${id.slice(0, 4).toUpperCase()}` })
-    .onConflictDoNothing().returning()
-  if (created) return created
-  const [profile] = await db.select().from(profiles).where(eq(profiles.id, id))
-  return profile
 }
 
 export function limit(db: Database, scope: string, maximum: number) {

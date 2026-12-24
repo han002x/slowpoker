@@ -1,0 +1,57 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: slowpoker
+      POSTGRES_PASSWORD: slowpoker
+      POSTGRES_DB: slowpoker
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "slowpoker", "-d", "slowpoker"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  migrate:
+    build: .
+    command: ["bun", "src/db/migrate.ts"]
+    environment: &database-connection
+      DATABASE_URL: postgresql://slowpoker:slowpoker@db:5432/slowpoker
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    build: .
+    command: ["bun", "src/server/serve.ts"]
+    environment: *database-connection
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "bun", "-e", "if (!(await fetch('http://127.0.0.1:3001/api/health')).ok) process.exit(1)"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  web:
+    build: .
+    command: ["bun", "--bun", "vite", "--host", "0.0.0.0", "--port", "5173", "--strictPort"]
+    environment:
+      SLOWPOKER_API_TARGET: http://api:3001
+    ports:
+      - "127.0.0.1:5173:5173"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "bun", "-e", "if (!(await fetch('http://127.0.0.1:5173/api/health')).ok) process.exit(1)"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  postgres-data:

@@ -11,7 +11,24 @@ export interface RoomView extends RoomSettings {
   game: { id: string; status: "playing" | "completed" } | null
 }
 
-export interface GameView {
+export interface RoomSync {
+  room: RoomView
+  version: number | null
+  online: string[]
+}
+
+export interface RoomSummary {
+  id: string
+  name: string
+  status: "waiting" | NonNullable<RoomView["game"]>["status"]
+}
+
+export interface ActionHistory {
+  actions: (GameEvent & { version: number; hand: number })[]
+  hasOlder: boolean
+}
+
+export interface GameView extends ActionHistory {
   id: string
   version: number
   serverTime: number
@@ -35,7 +52,9 @@ export interface GameView {
   })[]
   legal: LegalActions | null
   result: Omit<HandResult, "players"> | null
-  actions: (GameEvent & { version: number; hand: number })[]
+  blindLevel: number | null
+  pausedMs: number | null
+  refreshAt: number | null
 }
 
 export interface Standing extends Profile {

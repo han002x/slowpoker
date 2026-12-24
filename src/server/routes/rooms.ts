@@ -1,42 +1,57 @@
-import { asc, eq } from "drizzle-orm"
+import { and, asc, eq, isNull, lt, or, sql } from "drizzle-orm"
 import { Hono } from "hono"
 import type { Database } from "../../db/client"
-import { games, profiles, roomMembers, rooms } from "../../db/schema"
+import { games, gameStates, profiles, roomMembers, rooms } from "../../db/schema"
 import { secureIndex } from "../../game/deck"
 import { deal } from "../../game/engine"
-import type { RoomView } from "../../shared/contracts"
+import type { RoomSummary, RoomSync } from "../../shared/contracts"
 import { idSchema, joinSchema, roomSettingsSchema } from "../../shared/schemas"
 import { body, fail, validate } from "../http"
 import type { ApiEnvironment, Dependencies } from "../http"
-import { limit, playerProfile } from "../middleware/auth"
+import { limit } from "../middleware/auth"
 import { members, requireMember } from "../membership"
 import { saveInitialState } from "./games"
 
-async function roomView(db: Database, roomId: string): Promise<RoomView> {
-  // Read membership and current game with one database snapshot.
+async function roomSnapshot(db: Database, roomId: string): Promise<RoomSync> {
   const rows = await db.select({
     room: rooms,
     game: { id: games.id, status: games.status },
+    version: gameStates.version,
     member: { id: profiles.id, name: profiles.name, avatar: profiles.avatar, seat: roomMembers.seat },
+    online: sql<boolean | null>`${roomMembers.lastSeenAt} >= statement_timestamp() - interval '15 seconds'`,
   }).from(rooms).leftJoin(games, eq(rooms.currentGameId, games.id))
+    .leftJoin(gameStates, eq(gameStates.gameId, games.id))
     .innerJoin(roomMembers, eq(rooms.id, roomMembers.roomId))
     .innerJoin(profiles, eq(profiles.id, roomMembers.playerId))
     .where(eq(rooms.id, roomId)).orderBy(asc(roomMembers.seat))
   if (!rows.length) fail(404, "Room not found")
-  const { id, code, hostId, name, startingChips, smallBlind, bigBlind, capacity } = rows[0].room
+  const { id, code, hostId, name, startingChips, smallBlind, bigBlind, capacity, blindMode, blindInterval, idleMode } = rows[0].room
   return {
-    id, code, hostId, name, startingChips, smallBlind, bigBlind, capacity,
-    members: rows.map((row) => row.member), game: rows[0].game,
+    room: {
+      id, code, hostId, name, startingChips, smallBlind, bigBlind, capacity, blindMode, blindInterval, idleMode,
+      members: rows.map((row) => row.member), game: rows[0].game,
+    },
+    version: rows[0].version,
+    online: rows.filter((row) => row.online).map((row) => row.member.id),
   }
 }
 
 export function roomRoutes({ db, now = Date.now }: Dependencies) {
   const route = new Hono<ApiEnvironment>()
 
+  route.get("/", async (context) => {
+    const memberships = await db.select({ id: rooms.id, name: rooms.name, status: games.status })
+      .from(roomMembers).innerJoin(rooms, eq(roomMembers.roomId, rooms.id))
+      .leftJoin(games, eq(rooms.currentGameId, games.id))
+      .where(eq(roomMembers.playerId, context.get("playerId")))
+      .orderBy(asc(rooms.name), asc(rooms.id))
+    const summaries: RoomSummary[] = memberships.map(({ id, name, status }) => ({ id, name, status: status ?? "waiting" }))
+    return context.json({ rooms: summaries })
+  })
+
   route.post("/", limit(db, "create", 8), async (context) => {
     const settings = await body(context, roomSettingsSchema)
     const id = context.get("playerId")
-    await playerProfile(db, id)
     const roomId = await db.transaction(async (tx) => {
       for (let attempt = 0; attempt < 5; attempt++) {
         const code = secureIndex(2 ** 32).toString(16).padStart(8, "0").toUpperCase()
@@ -49,13 +64,12 @@ export function roomRoutes({ db, now = Date.now }: Dependencies) {
       }
       fail(503, "Unable to allocate a room code")
     })
-    return context.json(await roomView(db, roomId), 201)
+    return context.json((await roomSnapshot(db, roomId)).room, 201)
   })
 
   route.post("/join", limit(db, "join", 12), async (context) => {
     const { code } = await body(context, joinSchema)
     const playerId = context.get("playerId")
-    await playerProfile(db, playerId)
     const roomId = await db.transaction(async (tx) => {
       const [room] = await tx.select().from(rooms).where(eq(rooms.code, code)).for("update")
       if (!room) fail(404, "Room code not found")
@@ -71,13 +85,25 @@ export function roomRoutes({ db, now = Date.now }: Dependencies) {
       await tx.insert(roomMembers).values({ roomId: room.id, playerId, seat })
       return room.id
     })
-    return context.json(await roomView(db, roomId))
+    return context.json((await roomSnapshot(db, roomId)).room)
   })
 
   route.get("/:id", async (context) => {
     const id = validate(idSchema, context.req.param("id"))
     await requireMember(db, id, context.get("playerId"))
-    return context.json(await roomView(db, id))
+    return context.json((await roomSnapshot(db, id)).room)
+  })
+
+  route.post("/:id/sync", async (context) => {
+    const roomId = validate(idSchema, context.req.param("id"))
+    const playerId = context.get("playerId")
+    await requireMember(db, roomId, playerId)
+    await db.update(roomMembers).set({ lastSeenAt: sql`statement_timestamp()` }).where(and(
+      eq(roomMembers.roomId, roomId),
+      eq(roomMembers.playerId, playerId),
+      or(isNull(roomMembers.lastSeenAt), lt(roomMembers.lastSeenAt, sql`statement_timestamp() - interval '5 seconds'`)),
+    ))
+    return context.json(await roomSnapshot(db, roomId))
   })
 
   route.post("/:id/start", limit(db, "start", 10), async (context) => {
@@ -94,7 +120,7 @@ export function roomRoutes({ db, now = Date.now }: Dependencies) {
       if (seated.length < 2) fail(409, "Seat at least two players to start")
       const state = deal(
         seated.map((member) => ({ id: member.id, seat: member.seat, stack: room.startingChips })),
-        { smallBlind: room.smallBlind, bigBlind: room.bigBlind }, now(), secureIndex,
+        room, now(), secureIndex,
       )
       const [game] = await tx.insert(games).values({
         roomId: id,

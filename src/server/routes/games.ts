@@ -3,11 +3,12 @@ import { Hono } from "hono"
 import type { Database, Transaction } from "../../db/client"
 import { gameActions, gameResults, gameStates, games, hands, roomMembers } from "../../db/schema"
 import { legalActions } from "../../game/betting"
+import { nextClockCheck } from "../../game/clocks"
 import { secureIndex } from "../../game/deck"
 import { act, InvalidAction, tick } from "../../game/engine"
 import type { GameEvent, GameState } from "../../game/types"
-import type { GameView } from "../../shared/contracts"
-import { actionRequestSchema, idSchema } from "../../shared/schemas"
+import type { ActionHistory, GameView } from "../../shared/contracts"
+import { actionRequestSchema, historyQuerySchema, idSchema } from "../../shared/schemas"
 import { body, fail, validate } from "../http"
 import type { ApiEnvironment, Dependencies } from "../http"
 import { limit } from "../middleware/auth"
@@ -47,19 +48,28 @@ async function authorizedGame(db: Database, gameId: string, id: string) {
   return game
 }
 
+async function history(db: Database, gameId: string, before: number): Promise<ActionHistory> {
+  const size = 30
+  const rows = await db.select({
+    playerId: gameActions.playerId, phase: gameActions.phase, action: gameActions.action, chips: gameActions.chips,
+    automatic: gameActions.automatic, version: gameActions.version, hand: gameActions.hand,
+  }).from(gameActions).where(and(eq(gameActions.gameId, gameId), lt(gameActions.version, before)))
+    .orderBy(desc(gameActions.version)).limit(size + 1)
+  return { actions: rows.slice(0, size), hasOlder: rows.length > size }
+}
+
 async function view(db: Database, roomId: string, row: Snapshot, id: string, now: number): Promise<GameView> {
   const { gameId, version, snapshot: state } = row
-  const [seated, actions] = await Promise.all([
-    members(db, roomId),
-    db.select({
-      playerId: gameActions.playerId, phase: gameActions.phase, action: gameActions.action,
-      automatic: gameActions.automatic, version: gameActions.version, hand: gameActions.hand,
-    }).from(gameActions).where(and(eq(gameActions.gameId, gameId), lt(gameActions.version, version))).orderBy(desc(gameActions.version)).limit(30),
-  ])
+  const [seated, recent] = await Promise.all([members(db, roomId), history(db, gameId, version)])
   const { phase, board, hand, deadline, actor, dealer, smallBlind, bigBlind, smallBlindSeat, bigBlindSeat } = state
+  const legal = legalActions(state, id)
+  const idle = actor !== null ? state.idle : undefined
   return {
+    blindLevel: state.tournament?.level ?? null,
+    pausedMs: idle && deadline === null ? idle.remainingMs : null,
+    refreshAt: nextClockCheck(state, id),
     id: gameId, version, serverTime: now, phase, board, hand, deadline, actor, dealer, smallBlind,
-    bigBlind, smallBlindSeat, bigBlindSeat, actions, legal: legalActions(state, id),
+    bigBlind, smallBlindSeat, bigBlindSeat, ...recent, legal,
     pot: state.result?.pot ?? state.players.reduce((sum, player) => sum + player.committed, 0),
     result: state.result && { pot: state.result.pot, awards: state.result.awards, showdown: state.result.showdown },
     players: state.players.map((player) => {
@@ -79,9 +89,17 @@ async function loadLocked(tx: Transaction, gameId: string) {
   return row
 }
 
-async function resolveDeadline(tx: Transaction, row: Snapshot, now: number) {
-  const { state, event } = tick(row.snapshot, now, secureIndex)
-  return state === row.snapshot ? row : saveTransition(tx, row, state, event)
+async function resolveDeadline(tx: Transaction, row: Snapshot, now: number, viewerId?: string) {
+  const checkAt = nextClockCheck(row.snapshot, viewerId)
+  if (checkAt === null || checkAt > now) return row
+  const { state, event } = tick(row.snapshot, now, secureIndex, viewerId)
+  if (state === row.snapshot) return row
+  // A heartbeat alone must not invalidate an action already in flight.
+  if (!event && state.hand === row.snapshot.hand && state.deadline === row.snapshot.deadline) {
+    await tx.update(gameStates).set({ snapshot: state }).where(eq(gameStates.gameId, row.gameId))
+    return { ...row, snapshot: state }
+  }
+  return saveTransition(tx, row, state, event)
 }
 
 export function gameRoutes({ db, now = Date.now }: Dependencies) {
@@ -93,10 +111,19 @@ export function gameRoutes({ db, now = Date.now }: Dependencies) {
     const { roomId } = await authorizedGame(db, gameId, id)
     const [row] = await db.select().from(gameStates).where(eq(gameStates.gameId, gameId))
     if (!row) fail(404, "Game not found")
-    const current = row.snapshot.deadline !== null && row.snapshot.deadline <= now()
-      ? await db.transaction(async (tx) => resolveDeadline(tx, await loadLocked(tx, gameId), now()))
+    const viewerId = context.req.query("away") === "1" ? undefined : id
+    const checkAt = nextClockCheck(row.snapshot, viewerId)
+    const current = checkAt !== null && checkAt <= now()
+      ? await db.transaction(async (tx) => resolveDeadline(tx, await loadLocked(tx, gameId), now(), viewerId))
       : row
     return context.json(await view(db, roomId, current, id, now()))
+  })
+
+  route.get("/:id/actions", async (context) => {
+    const gameId = validate(idSchema, context.req.param("id"))
+    const { before } = validate(historyQuerySchema, context.req.query())
+    await authorizedGame(db, gameId, context.get("playerId"))
+    return context.json(await history(db, gameId, before))
   })
 
   route.post("/:id/actions", limit(db, "action", 90), async (context) => {
@@ -118,7 +145,7 @@ export function gameRoutes({ db, now = Date.now }: Dependencies) {
         return { row: locked }
       }
       const time = now()
-      const current = await resolveDeadline(tx, locked, time)
+      const current = await resolveDeadline(tx, locked, time, id)
       if (input.version !== current.version) return { conflict: "The game changed. Review the current table." }
       try {
         const { state, event } = act(current.snapshot, id, input.action, time)

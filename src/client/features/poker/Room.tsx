@@ -1,6 +1,6 @@
-import { ArrowLeft, Check, Clipboard, Coins, Link2, LockKeyhole, Trophy, UsersRound } from "lucide-react"
+import { Check, Clipboard, Coins, Link2, Trophy, UsersRound } from "lucide-react"
 import { useState } from "react"
-import type { PlayerAction } from "../../../game/types"
+import { ActionHistoryPanel } from "./ActionHistoryPanel"
 import { Avatar, Button, ErrorText } from "../../components/ui"
 import { chips, formatError } from "../../lib/api"
 import { navigate } from "../../lib/navigation"
@@ -8,18 +8,8 @@ import { Controls } from "./Controls"
 import { Table } from "./Table"
 import { useRoom } from "./useRoom"
 
-const actionLabel = (action: PlayerAction) => {
-  switch (action.type) {
-    case "fold": return "Folded"
-    case "check": return "Checked"
-    case "call": return "Called"
-    case "all_in": return "Went all in"
-    case "raise": return `Raised to ${chips.format(action.amount)}`
-  }
-}
-
 export default function Room({ roomId, playerId }: { roomId: string; playerId: string }) {
-  const { room, game, error, online, connection, refresh, start, submit } = useRoom(roomId, playerId)
+  const { room, game, error, online, connection, refresh, start, submit } = useRoom(roomId)
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState("")
   const [copied, setCopied] = useState(false)
@@ -40,18 +30,22 @@ export default function Room({ roomId, playerId }: { roomId: string; playerId: s
   const canStart = isHost && room.game?.status !== "playing"
   const invitation = `${window.location.origin}/?join=${room.code}`
   const connected = room.members.filter((player) => player.id === playerId || online.includes(player.id)).length
+  const interval = room.blindInterval === 1 ? room.blindMode.slice(0, -1) : `${room.blindInterval} ${room.blindMode}`
   return <main className="page inner-page room-page">
-    <Button className="back-link" variant="ghost" onClick={() => navigate("/")}><ArrowLeft size={16} /> Lobby</Button>
     <div className="room-heading">
       <div className="page-heading">
-        <span className="eyebrow"><LockKeyhole size={14} /> Private room</span>
         <h1>{room.name}</h1>
         <p className="room-meta muted">
-          <span><Coins size={15} /> Blinds {room.smallBlind} / {room.bigBlind}</span>
+          <span><Coins size={15} /> Blinds {chips.format(game?.smallBlind ?? room.smallBlind)} / {chips.format(game?.bigBlind ?? room.bigBlind)}</span>
+          {room.blindMode !== "fixed" && <span className="positive"><Trophy size={15} />
+            Tournament{game?.blindLevel ? ` · Level ${game.blindLevel}` : ""} · Blinds double every {interval}
+          </span>}
+          {room.idleMode && <span className="positive">Idle mode</span>}
           <span><UsersRound size={15} /> {room.members.length}/{room.capacity} seated</span>
         </p>
       </div>
-      <Button variant="outline" onClick={() => navigate(`/rankings?room=${room.id}`)}><Trophy size={17} /> Room leaderboard</Button>
+      <Button variant="outline" className="room-rankings" aria-label="Room leaderboard" title="Room leaderboard"
+        onClick={() => navigate(`/rankings?room=${room.id}`)}><Trophy size={17} /> <span>Room leaderboard</span></Button>
     </div>
     <ErrorText>{actionError || error}</ErrorText>
     <div className="room-grid">
@@ -70,6 +64,7 @@ export default function Room({ roomId, playerId }: { roomId: string; playerId: s
         {!game && !isHost && !room.game && <section className="surface controls"><p className="muted">Waiting for the host to start the game.</p></section>}
       </div>
       <aside className="room-sidebar" aria-label="Room details">
+        {game && <ActionHistoryPanel key={game.id} game={game} />}
         <section className="surface content-panel invite-panel">
           <h2><Link2 size={17} /> Invitation</h2>
           <div className="invite-code"><span className="muted">Room code</span><strong>{room.code}</strong></div>
@@ -89,7 +84,7 @@ export default function Room({ roomId, playerId }: { roomId: string; playerId: s
             <h2>Players</h2><span className="presence"><span className={`live-dot ${connection}`} />
               {connection === "live" ? `${connected} online` : connection === "connecting" ? "Connecting…" : "Reconnecting…"}</span>
           </div>
-          <ul className="players-list">
+          <ul className="players-list" tabIndex={0} aria-label="Seated players">
             {room.members.map((player) => <li key={player.id}>
               <Avatar player={player} online={player.id === playerId || online.includes(player.id)} />
               <span>{player.name}{player.id === playerId ? " (you)" : ""}</span>
@@ -98,14 +93,6 @@ export default function Room({ roomId, playerId }: { roomId: string; playerId: s
           </ul>
           <p className="muted seats-open">{room.capacity - room.members.length} open seats · {chips.format(room.startingChips)} starting chips</p>
         </section>
-        {game && <section className="surface content-panel history-panel"><h2>Action history</h2>
-          {game.actions.length ? <ol>
-            {game.actions.map(({ playerId, action, hand, phase, automatic, version }) => <li key={version}>
-              <span><strong>{game.players.find((player) => player.id === playerId)?.name}</strong><small>Hand {hand} · {phase}</small></span>
-              <span>{actionLabel(action)}{automatic && <small>Timed out</small>}</span>
-            </li>)}
-          </ol> : <p className="muted">Actions will appear as players take their turns.</p>}
-        </section>}
       </aside>
     </div>
   </main>

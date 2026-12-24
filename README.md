@@ -2,52 +2,62 @@
 
 Invite-only, no-limit Texas Hold’em for 2–8 players. Each room has its own starting stack and blinds. Chips are virtual. Verified hands count toward room and all-time standings.
 
-## Run locally with Docker
+Open Slowpoker to get a player ID automatically. Find the ID and your scores in Profile, and revisit rooms from **My tables** in the lobby. A browser cookie restores the same player across visits. Using a different browser profile or clearing site data starts a new player.
 
-Start Docker, then run these commands from the repository root with Bun 1.3.
+## Table modes and history
+
+Choose **Fixed blinds** or **Tournament** when creating the room. In a tournament, both blinds double after the selected number of completed hands or minutes. With a two-hand interval, hands 1 and 2 use the starting blinds and hand 3 uses double. Timed levels take effect at the next deal, even if several intervals passed. Each new game starts at level 1.
+
+**Idle mode** works with either format. An acting player has 45 seconds while the table is open and visible. If they leave, disconnect, or switch tabs, the server pauses their decision and any timed blind level after 10 seconds without contact. The clocks resume from the last confirmed time when the same player returns. A player who never returns can hold the game indefinitely. Without idle mode, turns expire even while players are away.
+
+**Action history** shows the newest decisions first, including the hand, betting round, player, action, and any timeout. Calls and all-ins show chips added on that action. Raises show the total raised to. Use **Older** to browse earlier decisions in the game and **Latest** to return to live updates.
+
+## Run locally
+
+Start Vite, the Hono API, and PostgreSQL 17 with Docker Compose. Compose applies the database migrations before starting the API.
+
+```sh
+docker compose up -d --build --wait
+```
+
+Open [Slowpoker](http://localhost:5173). Use a second browser profile or private window for another player. Run the same command to rebuild after source changes. Use `docker compose stop` to stop the stack and preserve its data.
+
+### Develop with Bun on the host
+
+Use Bun 1.3 and start just PostgreSQL in Compose.
 
 ```sh
 bun install --frozen-lockfile
-bunx supabase@3.8.0 start
-bunx supabase@3.8.0 status -o env
+docker compose up -d --wait db
+cp .env.example .env.local
+bun run db:migrate
+bun run dev
 ```
 
-The Supabase CLI starts PostgreSQL, Auth, Realtime, Studio, and Mailpit in Docker and applies the repository migrations. The checked-in config enables guest sign-ins and email confirmation. [Supabase local development](https://supabase.com/docs/guides/local-development)
-
-Copy `.env.example` to `.env.local` and use the values from the local Supabase status:
-
-| Values from Supabase | Variables in Slowpoker |
-| --- | --- |
-| `API_URL` | `SUPABASE_URL`, `VITE_SUPABASE_URL` |
-| `PUBLISHABLE_KEY` | `SUPABASE_PUBLISHABLE_KEY`, `VITE_SUPABASE_PUBLISHABLE_KEY` |
-| `DB_URL` | `DATABASE_URL` |
-
-Run `bun run dev` and open [Slowpoker](http://localhost:5173). Use a second browser profile or private window for another player. Local confirmation and sign-in links appear in [Mailpit](http://127.0.0.1:54324).
-
-Use `bunx supabase@3.8.0 stop` to stop the Docker stack and preserve the database.
+To use an existing PostgreSQL server, point `DATABASE_URL` at a new, empty database on that server before running the migrations. The database role applying migrations owns the application tables.
 
 ## Deploy to Vercel
 
-1. Apply [the initial migration](supabase/migrations/202612240001_initial.sql) to a hosted Supabase project using the SQL Editor or `supabase db push` from a linked CLI.
-2. Enable **Anonymous Sign-Ins** and **Email**, keep the Auth rate limits enabled, and disable **Allow public access** in Realtime Settings. Configure SMTP for delivery to players outside the Supabase project team. [Auth rate limits](https://supabase.com/docs/guides/auth/rate-limits) · [Realtime authorization](https://supabase.com/docs/guides/realtime/authorization) · [Supabase SMTP](https://supabase.com/docs/guides/auth/auth-smtp)
-3. Import the repository as a Vite project, set the variables from `.env.example`, and deploy in a region near your Supabase database. Use the **Transaction pooler** connection string with `sslmode=require` for `DATABASE_URL`. [Supabase connection modes](https://supabase.com/docs/guides/database/connecting-to-postgres#transaction-pooler)
-4. Set the deployment origin as the Supabase Auth Site URL and allow its `/profile` redirect. [vercel.json](vercel.json) configures the frontend build, the Bun API function, and the SPA routes. [Vercel Bun runtime](https://vercel.com/docs/functions/runtimes/bun)
+1. Provision an empty PostgreSQL database and run `bun run db:migrate` with its connection string in `DATABASE_URL`.
+2. Import the repository as a Vite project. Set `DATABASE_URL` for the Vercel project and deploy in a region near the database. Use the provider’s TLS connection string. [Vercel configuration](vercel.json)
 
-Open the production URL on two devices or browser profiles. Create and join an invitation, play two hands, refresh during play, and check the room leaderboard. You can also run the browser flow against the deployment with `E2E_BASE_URL=https://your-project.vercel.app bun run test:e2e`. That run creates two guest users and a room on the specified deployment.
+Hono serves the same-origin API. Guest sessions and presence are stored in PostgreSQL. An open room polls once a second for membership and the game version, then fetches the player-specific game view when it changes. Presence expires after 15 seconds without contact.
 
 ## Verify
 
+Create a disposable database on the local PostgreSQL instance before running the integration and browser tests.
+
 ```sh
+docker compose exec -T db createdb -U slowpoker slowpoker_test
+export TEST_DATABASE_URL=postgresql://slowpoker:slowpoker@127.0.0.1:5432/slowpoker_test
 bun run typecheck
 bun test tests/engine.test.ts
 bun x playwright install chromium
-TEST_DATABASE_URL=postgresql://localhost/slowpoker_test bun run test:integration
-TEST_DATABASE_URL=postgresql://localhost/slowpoker_test bun run test:e2e
+bun run test:integration
+bun run test:e2e
 bun run build
 ```
 
-To exercise the real Docker services through the browser, start the app and run `E2E_BASE_URL=http://localhost:5173 bun run test:e2e`.
+The tests apply the application migrations to the disposable database. Playwright starts Vite and the Hono API against that database. To exercise an already-running app instead, run `E2E_BASE_URL=http://localhost:5173 bun run test:e2e`. That run creates player IDs and rooms on the specified deployment.
 
-Use a separate, empty PostgreSQL database for integration and fixture-backed browser tests. The fixture installs test Auth and Realtime schemas, then applies the same migration used in production. Browser tests use the Supabase JavaScript client with local test endpoints and real PostgreSQL transactions. Configure the database URL with a role that can create schemas and test roles.
-
-Hands resume from the database after refresh. Expired turns check when available and otherwise fold. While a room is open, clients request a deadline check when the countdown ends. The next authenticated game request advances an expired turn or deals the next hand after showdown.
+Hands resume from the database after refresh. Expired turns check when available and otherwise fold. While a room is open, clients request a deadline check when the countdown ends. The next authenticated game request deals the next hand after showdown. In idle mode, only a request from the acting player can confirm a decision timeout.

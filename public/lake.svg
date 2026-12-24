@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 420" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#e9abcf"/>
+      <stop offset=".35" stop-color="#ffbfc4"/>
+      <stop offset=".7" stop-color="#ffdda9"/>
+    </linearGradient>
+    <linearGradient id="lake" x2="0" y2="1">
+      <stop stop-color="#ffc1bc"/>
+      <stop offset="1" stop-color="#c282b1"/>
+    </linearGradient>
+    <path id="spark" d="M0-15Q1-1 11 0Q1 1 0 15Q-1 1-11 0Q-1-1 0-15" fill="#fff7db"/>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h760v420H0z"/>
+  <circle cx="536" cy="228" r="163" fill="#ffedc4" opacity=".4"/>
+  <circle cx="536" cy="228" r="142" fill="#fff2cb"/>
+  <g fill="#fff4e2" opacity=".68">
+    <path d="M107 106q17-22 43-17 12-27 42-22 35-48 82-10 13 10 15 22 30-9 49 12 25-1 38 15z"/>
+    <path d="M610 132q8-12 34-12 13-21 36-20 19-53 80-44v76z"/>
+    <path d="M205 166q16-19 43-15 13-24 38-19 19 2 26 16 18-1 31 18z"/>
+  </g>
+  <path fill="#e894aa" d="M0 240Q111 185 204 227T385 259Q450 224 507 238T630 224Q699 180 760 193V298H0Z"/>
+  <path fill="#c67ba1" d="M0 199Q142 191 235 247T441 279Q537 253 588 264C667 269 699 215 760 218V300H0Z"/>
+  <path fill="url(#lake)" d="M0 286h760v134H0z"/>
+  <g stroke-linecap="round" fill="none">
+    <path stroke="#fff1be" stroke-width="3" d="M317 287h356m-339 10h50m161 0h81m-42 12h73m-321 10h45m219 10h100m-92 22h38m-286-2h39m86 28h123m-43 16h36"/>
+    <path stroke="#a95e94" opacity=".55" stroke-width="4" d="M103 314h174m-63 10h109m-30 37h50m-184 19h102m78 10h83m215-73h106m-89 36h129m-58 18h66m-357 32h142"/>
+  </g>
+  <use href="#spark" x="295" y="201"/>
+  <use href="#spark" transform="translate(315 185) scale(.45)"/>
+  <use href="#spark" transform="translate(691 56) scale(1.25)"/>
+  <use href="#spark" transform="translate(670 43) scale(.5)"/>
+  <use href="#spark" x="682" y="331"/>
+  <use href="#spark" transform="translate(324 350) scale(.75)"/>
+  <use href="#spark" transform="translate(663 342) scale(.44)"/>
+</svg>

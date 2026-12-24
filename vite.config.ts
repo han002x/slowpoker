@@ -5,6 +5,11 @@ import { defineConfig } from "vite"
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
-    proxy: { "/api": process.env.SLOWPOKER_API_TARGET ?? "http://127.0.0.1:3001" },
+    proxy: {
+      "/api": {
+        target: process.env.SLOWPOKER_API_TARGET ?? "http://127.0.0.1:3001",
+        changeOrigin: false,
+      },
+    },
   },
 })

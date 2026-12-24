@@ -1,5 +1,5 @@
 create table public.profiles (
-  id uuid primary key references auth.users(id),
+  id uuid primary key,
   name text not null check (char_length(name) between 1 and 24),
   avatar text not null default 'jade' check (avatar in ('jade','indigo','gold','rose','sky','plum'))
 );
@@ -95,58 +95,4 @@ alter table public.game_results enable row level security;
 alter table public.rate_limits enable row level security;
 
 revoke all on public.profiles, public.rooms, public.room_members, public.games, public.hands,
-  public.game_states, public.game_actions, public.game_results, public.rate_limits from public, anon, authenticated;
-
-create function public.is_room_topic_member(topic text)
-returns boolean
-language sql stable security definer set search_path = ''
-as $$
-  select exists (
-    select from public.room_members
-    where 'room:' || room_id::text = topic and player_id = (select auth.uid())
-  );
-$$;
-revoke all on function public.is_room_topic_member(text) from public, anon;
-grant execute on function public.is_room_topic_member(text) to authenticated;
-
-create policy room_notifications on realtime.messages for select to authenticated
-  using (extension in ('broadcast', 'presence') and topic = (select realtime.topic())
-    and (select public.is_room_topic_member(realtime.topic())));
-create policy room_presence on realtime.messages for insert to authenticated
-  with check (extension = 'presence' and topic = (select realtime.topic())
-    and (select public.is_room_topic_member(realtime.topic())));
-
-create function public.notify_room_change()
-returns trigger language plpgsql set search_path = ''
-as $$
-begin
-  if tg_table_name = 'rooms' then
-    perform realtime.send('{}'::jsonb, 'change', 'room:' || new.id::text, true);
-  else
-    perform realtime.send('{}'::jsonb, 'change', 'room:' || new.room_id::text, true);
-  end if;
-  return new;
-end;
-$$;
-
-create function public.notify_game_change()
-returns trigger language plpgsql set search_path = ''
-as $$
-declare
-  target_room uuid;
-begin
-  select room_id into strict target_room from public.games where id = new.game_id;
-  perform realtime.send(jsonb_build_object('gameId', new.game_id, 'version', new.version),
-    'change', 'room:' || target_room::text, true);
-  return new;
-end;
-$$;
-
-revoke all on function public.notify_room_change(), public.notify_game_change() from public, anon, authenticated;
-
-create trigger notify_room_game after update of current_game_id on public.rooms
-  for each row execute function public.notify_room_change();
-create trigger notify_room_member after insert on public.room_members
-  for each row execute function public.notify_room_change();
-create trigger notify_game_state after insert or update on public.game_states
-  for each row execute function public.notify_game_change();
+  public.game_states, public.game_actions, public.game_results, public.rate_limits from public;

@@ -144,3 +144,67 @@ test("seeded tables conserve chips on every transition across different table si
     expect(state.result?.players.reduce((sum, player) => sum + player.net, 0)).toBe(0)
   }
 })
+
+describe("tournament and idle clocks", () => {
+  test("doubles after each group of completed hands and uses the level for raises", () => {
+    let state = deal(seats(1000, 1000), { ...blinds, blindMode: "hands", blindInterval: 2 }, 0, fixed)
+    for (const level of [1, 1, 2, 2, 3]) {
+      const big = 10 * 2 ** (level - 1)
+      expect(state.tournament?.level).toBe(level)
+      expect([state.smallBlind, state.bigBlind, state.minRaise]).toEqual([big / 2, big, big])
+      expect(legalActions(state, actor(state))?.raise?.min).toBe(big * 2)
+      expect(state.players.find((player) => player.seat === state.bigBlindSeat)?.streetChips).toBe(big)
+      const ended = act(state, actor(state), { type: "fold" }, state.deadline! - 1).state
+      state = tick(ended, ended.deadline!, fixed).state
+    }
+  })
+
+  test("time levels catch up only at the deal, even after long gaps", () => {
+    const state = deal(seats(1000, 1000), { ...blinds, blindMode: "minutes", blindInterval: 1 }, 5000, fixed)
+    const ended = act(state, actor(state), { type: "fold" }, 6000).state
+    expect(tick(ended, 64_999, fixed).state.bigBlind).toBe(10)
+    const next = tick(ended, 65_000, fixed).state
+    expect(next.bigBlind).toBe(20)
+    const late = tick(next, 109_999, fixed).state
+    expect(late.bigBlind).toBe(20)
+    const over = tick(late, 110_000, fixed).state
+    expect(tick(over, 185_000, fixed).state.bigBlind).toBe(80)
+    const capped = tick(over, 1e12, fixed).state
+    expect(Number.isSafeInteger(capped.bigBlind)).toBe(true)
+    expect(capped.result?.players.reduce((sum, p) => sum + p.stack, 0)).toBe(2000)
+  })
+
+  test("waits for the actor, freezes remaining time, and excludes pauses from blind levels", () => {
+    const state = deal(seats(1000, 1000), { ...blinds, idleMode: true, blindMode: "minutes", blindInterval: 1 }, 0, fixed)
+    expect(state.deadline).toBeNull()
+    expect(tick(state, 100_000, fixed, "1").state).toBe(state)
+    const running = tick(state, 120_000, fixed, "0").state
+    expect(running.deadline).toBe(165_000)
+    const seen = tick(running, 125_000, fixed, "0").state
+    const paused = tick(seen, 180_000, fixed, "1").state
+    expect(paused.deadline).toBeNull()
+    expect(paused.idle?.remainingMs).toBe(40_000)
+    const resumed = tick(paused, 300_000, fixed, "0").state
+    expect(resumed.deadline).toBe(340_000)
+    expect(tick(seen, 300_000, fixed, "0").state).toEqual(resumed)
+    const ended = act(resumed, "0", { type: "fold" }, 301_000).state
+    const next = tick(ended, ended.deadline!, fixed, "0").state
+    expect(next.bigBlind).toBe(10)
+    expect(next.deadline).toBeNull()
+    expect(next.actor).toBe(1)
+    const afterAbsence = tick(ended, 900_000, fixed, "1").state
+    expect(afterAbsence.bigBlind).toBe(10)
+    expect(afterAbsence.deadline).toBe(900_000 + turnMs)
+  })
+
+  test("an online player can still time out, and chip amounts are captured before settlement", () => {
+    const first = deal(seats(100, 100), { ...blinds, idleMode: true }, 0, fixed)
+    let active = first
+    for (let time = 0; time < turnMs; time += 5000) active = tick(active, time, fixed, "0").state
+    expect(tick(active, turnMs, fixed, "1").event).toBeNull()
+    expect(tick(active, turnMs, fixed, "0").event).toMatchObject({ action: { type: "fold" }, automatic: true })
+    const shove = act(first, "0", { type: "all_in" }, 100)
+    expect(shove.event.chips).toBe(95)
+    expect(act(shove.state, "1", { type: "call" }, 200).event.chips).toBe(90)
+  })
+})

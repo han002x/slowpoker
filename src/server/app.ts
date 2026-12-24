@@ -2,7 +2,7 @@ import { Hono } from "hono"
 import { bodyLimit } from "hono/body-limit"
 import { HTTPException } from "hono/http-exception"
 import type { ApiEnvironment, Dependencies } from "./http"
-import { requirePlayer } from "./middleware/auth"
+import { requirePlayer, startSession } from "./middleware/auth"
 import { gameRoutes } from "./routes/games"
 import { playerRoutes } from "./routes/players"
 import { roomRoutes } from "./routes/rooms"
@@ -15,7 +15,15 @@ export function createApp(dependencies: Dependencies) {
   })
   app.use("*", bodyLimit({ maxSize: 4096, onError: (context) => context.json({ error: "Request is too large" }, 413) }))
   app.get("/health", (context) => context.json({ ok: true }))
-  app.use("*", requirePlayer(dependencies.verifyToken))
+  app.use("*", async (context, next) => {
+    const origin = context.req.header("Origin")
+    if (context.req.method !== "GET" && origin && origin !== new URL(context.req.url).origin) {
+      return context.json({ error: "Request origin is not allowed" }, 403)
+    }
+    await next()
+  })
+  app.post("/session", (context) => startSession(context, dependencies.db))
+  app.use("*", requirePlayer(dependencies.db))
   app.route("/rooms", roomRoutes(dependencies))
   app.route("/games", gameRoutes(dependencies))
   app.route("/", playerRoutes(dependencies))

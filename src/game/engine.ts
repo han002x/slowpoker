@@ -1,10 +1,11 @@
 import { commit, legalActions, needsAction } from "./betting"
+import { blindsForDeal, syncTurn, turnMs } from "./clocks"
 import { shuffledDeck } from "./deck"
 import type { RandomIndex } from "./deck"
 import { clockwise, settlePots } from "./pots"
-import type { GameEvent, GameState, HandPlayer, PlayerAction, Seat, Street } from "./types"
+import type { GameEvent, GameState, HandPlayer, PlayerAction, Seat, Street, TableRules } from "./types"
 
-export const turnMs = 45_000
+export { turnMs }
 export const showdownMs = 7_000
 export class InvalidAction extends Error {}
 
@@ -42,7 +43,8 @@ function advance(state: GameState, after: number, now: number) {
     const next = clockwise(state.players, after).find((player) => needsAction(state, player))
     if (next) {
       state.actor = next.seat
-      state.deadline = now + turnMs
+      state.deadline = state.idle ? null : now + turnMs
+      if (state.idle) state.idle = { seenAt: now, remainingMs: turnMs }
       return
     }
     if (state.phase === "river") {
@@ -64,12 +66,13 @@ function advance(state: GameState, after: number, now: number) {
 }
 
 export function deal(
-  seats: Seat[], blinds: { smallBlind: number; bigBlind: number }, now: number,
+  seats: Seat[], rules: TableRules, now: number,
   random: RandomIndex, previous?: GameState,
 ): GameState {
   if (previous && (previous.phase !== "showdown" || previous.deadline === null || previous.deadline > now)) {
     throw new Error("The next hand is not ready to deal")
   }
+  const blinds = blindsForDeal(seats, rules, now, previous)
   const players: HandPlayer[] = seats.map(({ id, seat, stack }) => ({
     id, seat, stack, cards: [], folded: stack === 0, committed: 0, streetChips: 0, actedAt: null,
   }))
@@ -96,6 +99,7 @@ export function deal(
   commit(small, blinds.smallBlind)
   commit(big, blinds.bigBlind)
   const state: GameState = {
+    idle: previous?.idle || rules.idleMode ? { seenAt: now, remainingMs: turnMs } : undefined,
     ...blinds, players, dealer: dealer.seat, smallBlindSeat: small.seat, bigBlindSeat: big.seat,
     phase: "preflop", hand: (previous?.hand ?? 0) + 1, board: [], deck,
     bet: blinds.bigBlind, minRaise: blinds.bigBlind, actor: null, deadline: null, result: null,
@@ -114,6 +118,7 @@ function applyAction(
   }
   const state = structuredClone(original)
   const player = state.players.find((candidate) => candidate.id === id)!
+  const stackBefore = player.stack
   const phase = state.phase as Street
   if (action.type === "fold") player.folded = true
   else if (action.type === "check" && legal.check) player.actedAt = state.bet
@@ -129,19 +134,23 @@ function applyAction(
     state.bet = player.streetChips
   }
   player.actedAt = state.bet
+  const chips = stackBefore - player.stack
   advance(state, player.seat, now)
-  return { state, event: { playerId: id, phase, action, automatic } }
+  return { state: syncTurn(state, now, id), event: { playerId: id, phase, action, automatic, chips } }
 }
 
 export function act(state: GameState, id: string, action: PlayerAction, now: number) {
-  return applyAction(state, id, action, now, false)
+  return applyAction(syncTurn(state, now, id), id, action, now, false)
 }
 
-export function tick(state: GameState, now: number, random: RandomIndex) {
+export function tick(original: GameState, now: number, random: RandomIndex, viewerId?: string) {
+  const state = syncTurn(original, now, viewerId)
   if (state.deadline === null || state.deadline > now) return { state, event: null }
-  if (state.phase === "showdown") return { state: deal(state.players, {
-    smallBlind: state.smallBlind, bigBlind: state.bigBlind,
-  }, now, random, state), event: null }
+  if (state.phase === "showdown") {
+    const next = deal(state.players, state, now, random, state)
+    return { state: syncTurn(next, now, viewerId), event: null }
+  }
   const player = state.players.find((candidate) => candidate.seat === state.actor)!
+  if (state.idle && player.id !== viewerId) return { state, event: null }
   return applyAction(state, player.id, { type: legalActions(state, player.id)?.check ? "check" : "fold" }, now, true)
 }

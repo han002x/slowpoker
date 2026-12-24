@@ -3,7 +3,6 @@ import { HTTPException } from "hono/http-exception"
 import type { ZodType } from "zod"
 import type { Database } from "../db/client"
 
-export type VerifyToken = (token: string) => Promise<string | null>
 export type ApiEnvironment = { Variables: { playerId: string } }
 
 export function fail(status: 400 | 401 | 403 | 404 | 409 | 429 | 503, message: string): never {
@@ -22,6 +21,5 @@ export async function body<T>(context: Context, schema: ZodType<T>) {
 
 export interface Dependencies {
   db: Database
-  verifyToken: VerifyToken
   now?: () => number
 }
