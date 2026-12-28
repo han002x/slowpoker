@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull, lt, or, sql } from "drizzle-orm"
+import { and, asc, eq, exists, isNull, lt, or, sql } from "drizzle-orm"
 import { Hono } from "hono"
 import type { Database } from "../../db/client"
 import { games, gameStates, profiles, roomMembers, rooms } from "../../db/schema"
@@ -9,10 +9,12 @@ import { idSchema, joinSchema, roomSettingsSchema } from "../../shared/schemas"
 import { body, fail, validate } from "../http"
 import type { ApiEnvironment, Dependencies } from "../http"
 import { limit } from "../middleware/auth"
-import { members, requireMember } from "../membership"
+import { members } from "../membership"
 import { saveInitialState } from "./games"
 
-async function roomSnapshot(db: Database, roomId: string): Promise<RoomSync> {
+async function roomSnapshot(db: Database, roomId: string, playerId: string): Promise<RoomSync> {
+  const membership = db.select({ seat: roomMembers.seat }).from(roomMembers)
+    .where(and(eq(roomMembers.roomId, roomId), eq(roomMembers.playerId, playerId)))
   const rows = await db.select({
     room: rooms,
     game: { id: games.id, status: games.status },
@@ -23,7 +25,7 @@ async function roomSnapshot(db: Database, roomId: string): Promise<RoomSync> {
     .leftJoin(gameStates, eq(gameStates.gameId, games.id))
     .innerJoin(roomMembers, eq(rooms.id, roomMembers.roomId))
     .innerJoin(profiles, eq(profiles.id, roomMembers.playerId))
-    .where(eq(rooms.id, roomId)).orderBy(asc(roomMembers.seat))
+    .where(and(eq(rooms.id, roomId), exists(membership))).orderBy(asc(roomMembers.seat))
   if (!rows.length) fail(404, "Room not found")
   const { id, code, hostId, name, startingChips, smallBlind, bigBlind, capacity, blindMode, blindInterval, idleMode } = rows[0].room
   return {
@@ -51,20 +53,20 @@ export function roomRoutes({ db, now = Date.now }: Dependencies) {
 
   route.post("/", limit(db, "create", 8), async (context) => {
     const settings = await body(context, roomSettingsSchema)
-    const id = context.get("playerId")
+    const playerId = context.get("playerId")
     const roomId = await db.transaction(async (tx) => {
       for (let attempt = 0; attempt < 5; attempt++) {
         const code = secureIndex(2 ** 32).toString(16).padStart(8, "0").toUpperCase()
-        const [room] = await tx.insert(rooms).values({ ...settings, hostId: id, code })
+        const [room] = await tx.insert(rooms).values({ ...settings, hostId: playerId, code })
           .onConflictDoNothing({ target: rooms.code }).returning({ id: rooms.id })
         if (room) {
-          await tx.insert(roomMembers).values({ roomId: room.id, playerId: id, seat: 0 })
+          await tx.insert(roomMembers).values({ roomId: room.id, playerId, seat: 0 })
           return room.id
         }
       }
       fail(503, "Unable to allocate a room code")
     })
-    return context.json((await roomSnapshot(db, roomId)).room, 201)
+    return context.json((await roomSnapshot(db, roomId, playerId)).room, 201)
   })
 
   route.post("/join", limit(db, "join", 12), async (context) => {
@@ -85,25 +87,23 @@ export function roomRoutes({ db, now = Date.now }: Dependencies) {
       await tx.insert(roomMembers).values({ roomId: room.id, playerId, seat })
       return room.id
     })
-    return context.json((await roomSnapshot(db, roomId)).room)
+    return context.json((await roomSnapshot(db, roomId, playerId)).room)
   })
 
   route.get("/:id", async (context) => {
-    const id = validate(idSchema, context.req.param("id"))
-    await requireMember(db, id, context.get("playerId"))
-    return context.json((await roomSnapshot(db, id)).room)
+    const roomId = validate(idSchema, context.req.param("id"))
+    return context.json((await roomSnapshot(db, roomId, context.get("playerId"))).room)
   })
 
   route.post("/:id/sync", async (context) => {
     const roomId = validate(idSchema, context.req.param("id"))
     const playerId = context.get("playerId")
-    await requireMember(db, roomId, playerId)
     await db.update(roomMembers).set({ lastSeenAt: sql`statement_timestamp()` }).where(and(
       eq(roomMembers.roomId, roomId),
       eq(roomMembers.playerId, playerId),
       or(isNull(roomMembers.lastSeenAt), lt(roomMembers.lastSeenAt, sql`statement_timestamp() - interval '5 seconds'`)),
     ))
-    return context.json(await roomSnapshot(db, roomId))
+    return context.json(await roomSnapshot(db, roomId, playerId))
   })
 
   route.post("/:id/start", limit(db, "start", 10), async (context) => {
