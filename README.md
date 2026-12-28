@@ -2,7 +2,7 @@
 
 Invite-only, no-limit Texas Hold’em for 2–8 players. Each room has its own starting stack and blinds. Chips are virtual. Verified hands count toward room and all-time standings.
 
-Open Slowpoker to get a player ID automatically. Find the ID and your scores in Profile, and revisit rooms from **My tables** in the lobby. A browser cookie restores the same player across visits. Using a different browser profile or clearing site data starts a new player.
+Open Slowpoker to get an eight-character player ID automatically. Open Profile to see your scores and copy your ID. Revisit rooms from **My tables** in the lobby. A browser cookie restores the same player across visits. Using a different browser profile or clearing site data starts a new player.
 
 ## Table modes and history
 

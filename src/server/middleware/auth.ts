@@ -31,8 +31,15 @@ export async function startSession(context: Context, db: Database) {
     const newToken = randomBytes(32).toString("base64url")
     const playerId = randomUUID()
     await db.transaction(async (tx) => {
-      await tx.insert(profiles).values({ id: playerId, name: `Guest ${playerId.slice(0, 4).toUpperCase()}` })
-      await tx.insert(playerSessions).values({ tokenHash: hashToken(newToken), playerId, expiresAt })
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const [profile] = await tx.insert(profiles).values({ id: playerId, name: `Guest ${playerId.slice(0, 4).toUpperCase()}` })
+          .onConflictDoNothing({ target: profiles.publicId }).returning({ id: profiles.id })
+        if (profile) {
+          await tx.insert(playerSessions).values({ tokenHash: hashToken(newToken), playerId, expiresAt })
+          return
+        }
+      }
+      fail(503, "Unable to allocate a player ID")
     })
     token = newToken
   }

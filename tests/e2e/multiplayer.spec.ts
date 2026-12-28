@@ -28,7 +28,7 @@ test("two players join, complete hands, reload and see persistent results", asyn
     await guest.goto(invitation)
     await guest.getByRole("button", { name: "Join room" }).click()
     await expect(guest.getByRole("heading", { name: "Friday Poker" })).toBeVisible()
-    const { id: guestId } = await (await guestProfile).json()
+    const { publicId: guestId } = await (await guestProfile).json()
     await expect(host.getByText("2 online")).toBeVisible()
     await host.getByRole("button", { name: "Start game", exact: true }).click()
 
@@ -103,7 +103,7 @@ test("players get a browser-specific ID automatically on simultaneous first visi
     await Promise.all([first.goto("/profile"), second.goto("/profile"), third.goto("/rankings")])
 
     const firstId = first.getByLabel("Player ID", { exact: true })
-    await expect(firstId).toHaveValue(/^[\da-f-]{36}$/)
+    await expect(firstId).toHaveValue(/^[0-9A-F]{8}$/)
     const id = await firstId.inputValue()
     await expect(second.getByRole("alert")).toHaveText("Player profile is temporarily unavailable")
     await second.getByRole("button", { name: "Try again" }).click()
@@ -111,12 +111,23 @@ test("players get a browser-specific ID automatically on simultaneous first visi
     await first.getByRole("button", { name: "Copy player ID" }).click()
     await expect(first.getByText("Player ID copied.")).toBeVisible()
     expect(await first.evaluate(() => navigator.clipboard.readText())).toBe(id)
+    const name = first.getByLabel("Display name")
+    await name.fill("")
+    await name.press("ControlOrMeta+V")
+    await expect(name).toHaveValue(id)
 
     await expect(third.getByRole("heading", { name: "Leaderboard", exact: true })).toBeVisible()
     await third.getByRole("link", { name: "Profile", exact: true }).click()
     const otherId = third.getByLabel("Player ID", { exact: true })
-    await expect(otherId).toHaveValue(/^[\da-f-]{36}$/)
+    await expect(otherId).toHaveValue(/^[0-9A-F]{8}$/)
     await expect(otherId).not.toHaveValue(id)
+    await third.evaluate(() => {
+      Object.defineProperty(navigator, "clipboard", { value: undefined })
+    })
+    await third.getByRole("button", { name: "Copy player ID" }).click()
+    await expect(third.getByRole("status")).toHaveText("Player ID selected. Copy it from the field.")
+    await expect(otherId).toBeFocused()
+    expect(await otherId.evaluate((input: HTMLInputElement) => [input.selectionStart, input.selectionEnd])).toEqual([0, 8])
   } finally {
     await Promise.all([player.close(), other.close()])
   }

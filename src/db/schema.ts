@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm"
 import { boolean, integer, jsonb, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core"
 import type { AnyPgColumn } from "drizzle-orm/pg-core"
 import type { GameState, PlayerAction, Street } from "../game/types"
@@ -5,6 +6,7 @@ import type { ProfileInput, RoomSettings } from "../shared/schemas"
 
 export const profiles = pgTable("profiles", {
   id: uuid().primaryKey(),
+  publicId: text("public_id").notNull().unique().default(sql`upper(left(gen_random_uuid()::text, 8))`),
   name: text().notNull(),
   avatar: text().$type<ProfileInput["avatar"]>().notNull().default("jade"),
 })
