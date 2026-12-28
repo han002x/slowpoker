@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import type { PlayerAction } from "../../../game/types"
 import type { GameView, RoomSync, RoomView } from "../../../shared/contracts"
 import { api, ApiError, formatError } from "../../lib/api"
 
 type Refresh = "game" | "room" | "poll"
+const refreshTimeoutMs = 8000
 
 export function useRoom(roomId: string) {
   const [room, setRoom] = useState<RoomView | null>(null)
@@ -23,6 +24,23 @@ export function useRoom(roomId: string) {
     let pollAllowed = true
     let timer: ReturnType<typeof setTimeout> | undefined
     let pollTimer: ReturnType<typeof setTimeout> | undefined
+    let refreshRequest: AbortController | undefined
+
+    async function requestRefresh<T>(path: string, method?: "POST") {
+      const controller = new AbortController()
+      refreshRequest = controller
+      const timeout = setTimeout(() => {
+        controller.abort(new Error("The table is taking too long to respond."))
+      }, refreshTimeoutMs)
+      try {
+        return await api<T>(path, { method, signal: controller.signal })
+      } catch (error) {
+        throw controller.signal.reason ?? error
+      } finally {
+        clearTimeout(timeout)
+        refreshRequest = undefined
+      }
+    }
 
     function applyGame(next: GameView) {
       if (!active || next.id !== latestRoom?.game?.id || (latestGame && latestGame.version > next.version)) return
@@ -51,22 +69,29 @@ export function useRoom(roomId: string) {
         try {
           let version: number | null = null
           if (task !== "game" || !latestRoom || reconnecting) {
-            const { room: next, online, version: serverVersion } = await api<RoomSync>(`/rooms/${roomId}/sync`, { method: "POST" })
+            const { room: next, online, version: serverVersion } = await requestRefresh<RoomSync>(`/rooms/${roomId}/sync`, "POST")
             if (!active) break
             if (latestRoom?.game?.id !== next.game?.id) {
               latestGame = null
               setGame(null)
               clearTimeout(timer)
             }
-            latestRoom = next
-            setRoom(next)
-            setOnline(online)
+            const previousMembers = latestRoom?.members
+            const membersUnchanged = previousMembers?.length === next.members.length && next.members.every((member, index) => {
+              const previous = previousMembers[index]
+              return member.id === previous.id && member.seat === previous.seat
+                && member.name === previous.name && member.avatar === previous.avatar
+            })
+            latestRoom = membersUnchanged ? { ...next, members: previousMembers } : next
+            setRoom(latestRoom)
+            setOnline((previous) => previous.length === online.length && previous.every((id, index) => id === online[index])
+              ? previous : online)
             version = serverVersion
           }
           if (latestRoom.game?.id && (task !== "poll" || reconnecting || !latestGame ||
             (version !== null && version > latestGame.version))) {
             const away = latestRoom.idleMode && document.hidden ? "?away=1" : ""
-            const current = await api<GameView>(`/games/${latestRoom.game.id}${away}`)
+            const current = await requestRefresh<GameView>(`/games/${latestRoom.game.id}${away}`)
             applyGame(current)
           }
           if (!active) break
@@ -99,6 +124,7 @@ export function useRoom(roomId: string) {
 
     return () => {
       active = false
+      refreshRequest?.abort()
       controls.current = null
       clearTimeout(timer)
       clearTimeout(pollTimer)
@@ -107,8 +133,20 @@ export function useRoom(roomId: string) {
     }
   }, [roomId])
 
+  const members = room?.members
+  const tableGame = useMemo(() => {
+    if (!game || !members) return game
+    return {
+      ...game,
+      players: game.players.map((player) => {
+        const member = members.find(({ id }) => id === player.id)
+        return member ? { ...player, name: member.name, avatar: member.avatar } : player
+      }),
+    }
+  }, [game, members])
+
   return {
-    room, game, error, connection, online,
+    room, game: tableGame, error, connection, online,
     refresh: () => controls.current?.refresh("room"),
     async start() {
       await api(`/rooms/${roomId}/start`, { method: "POST" })
