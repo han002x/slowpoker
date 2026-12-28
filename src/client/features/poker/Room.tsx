@@ -1,6 +1,7 @@
 import { Check, ChevronLeft, Clipboard, Coins, History, Link2, Trophy, UsersRound } from "lucide-react"
 import { useState } from "react"
 import { ActionHistoryPanel } from "./ActionHistoryPanel"
+import { ThemePicker } from "../../components/ThemePicker"
 import { Avatar, Button, ErrorText } from "../../components/ui"
 import { chips, formatError } from "../../lib/api"
 import { navigate } from "../../lib/navigation"
@@ -48,6 +49,7 @@ export default function Room({ roomId, playerId }: { roomId: string; playerId: s
           {playing && connection !== "live" && <span role="status">{connection === "connecting" ? "Connecting…" : "Reconnecting…"}</span>}
         </p>
       </div>
+      {playing && <ThemePicker />}
       <Button variant="outline" className="room-rankings" aria-label="Room leaderboard" title="Room leaderboard"
         onClick={() => navigate(`/rankings?room=${room.id}`)}><Trophy size={17} /> <span>Standings</span></Button>
     </div>

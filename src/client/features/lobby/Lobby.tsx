@@ -140,7 +140,7 @@ export default function Lobby({ invite }: { invite?: string }) {
         </div>
         <div className="mascot-card mascot-spade">
           <span>A<br />♠</span>
-          <img src="/spade.svg" width="250" height="250" alt="" />
+          <div className="brand-mark" />
           <span>A<br />♠</span>
         </div>
       </div>

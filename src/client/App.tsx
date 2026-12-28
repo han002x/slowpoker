@@ -3,6 +3,7 @@ import type { MouseEvent, PropsWithChildren } from "react"
 import { CircleUserRound, LayoutGrid, Trophy } from "lucide-react"
 import type { Profile } from "../shared/contracts"
 import { Avatar, Button, ErrorText } from "./components/ui"
+import { ThemePicker } from "./components/ThemePicker"
 import Lobby from "./features/lobby/Lobby"
 import { api, formatError } from "./lib/api"
 import { navigate, useLocation } from "./lib/navigation"
@@ -48,15 +49,18 @@ export function App() {
 
   return <>
     <header className="site-header"><div className="header-inner">
-      <Link href="/" className="brand"><span className="brand-mark" aria-hidden="true" /><span>slow<span>poker</span></span></Link>
+      <Link href="/" label="Slowpoker" className="brand"><span className="brand-mark" aria-hidden="true" /><span>slow<span>poker</span></span></Link>
       <nav className="main-nav" aria-label="Main navigation">
         <Link href="/" current={pathname === "/"}><LayoutGrid size={16} /> Lobby</Link>
         <Link href={allTime} current={rankings}><Trophy size={16} /> <span>Leaderboard</span></Link>
       </nav>
-      <Link href="/profile" className="profile-link" label="Profile" current={profilePage}>
-        {player ? <Avatar player={player} /> : <CircleUserRound size={22} />}
-        <span>{player?.name ?? "Profile"}</span>
-      </Link>
+      <div className="header-actions">
+        <ThemePicker />
+        <Link href="/profile" className="profile-link" label="Profile" current={profilePage}>
+          {player ? <Avatar player={player} /> : <CircleUserRound size={22} />}
+          <span>{player?.name ?? "Profile"}</span>
+        </Link>
+      </div>
     </div></header>
     <Suspense fallback={<main className="page loading" role="status">Loading…</main>}>
       {error ? <main className="page inner-page"><section className="surface content-panel">

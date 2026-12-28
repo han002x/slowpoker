@@ -4,6 +4,8 @@ Invite-only, no-limit Texas Hold’em for 2–8 players. Each room has its own s
 
 Open Slowpoker to get an eight-character player ID automatically. Open Profile to see your scores and copy your ID. Revisit rooms from **My tables** in the lobby. A browser cookie restores the same player across visits. Using a different browser profile or clearing site data starts a new player.
 
+Use the palette button in the header or at the table to switch between **Clubhouse** (green and brass, the default) and **After Hours** (navy and cyan). The browser remembers your theme across tabs and visits. Other players keep their own themes.
+
 ## Table modes and history
 
 Choose **Fixed blinds** or **Tournament** when creating the room. In a tournament, both blinds double after the selected number of completed hands or minutes. With a two-hand interval, hands 1 and 2 use the starting blinds and hand 3 uses double. Timed levels take effect at the next deal, even if several intervals passed. Each new game starts at level 1.
