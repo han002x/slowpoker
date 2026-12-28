@@ -1,8 +1,9 @@
 import type { Card, GameEvent, GamePhase, HandResult, LegalActions } from "../game/types"
 import type { ProfileInput, RoomSettings } from "./schemas"
 
-export interface Profile extends ProfileInput { id: string }
-export interface Member extends Profile { seat: number }
+interface PlayerSummary extends ProfileInput { id: string }
+export interface Profile extends PlayerSummary { publicId: string }
+export interface Member extends PlayerSummary { seat: number }
 export interface RoomView extends RoomSettings {
   id: string
   code: string
@@ -57,7 +58,7 @@ export interface GameView extends ActionHistory {
   refreshAt: number | null
 }
 
-export interface Standing extends Profile {
+export interface Standing extends PlayerSummary {
   handsPlayed: number
   handsWon: number
   netChips: number

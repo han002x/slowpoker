@@ -2,7 +2,7 @@ import { and, desc, eq, sql } from "drizzle-orm"
 import { Hono } from "hono"
 import { gameResults, games, profiles, roomMembers, rooms } from "../../db/schema"
 import type { PlayerStats, Standing } from "../../shared/contracts"
-import { idSchema, profileSchema } from "../../shared/schemas"
+import { idSchema, playerReferenceSchema, profileSchema } from "../../shared/schemas"
 import { body, fail, validate } from "../http"
 import type { ApiEnvironment, Dependencies } from "../http"
 import { requireMember } from "../membership"
@@ -51,7 +51,13 @@ export function playerRoutes({ db }: Dependencies) {
   })
 
   route.get("/players/:id/stats", async (context) => {
-    const id = validate(idSchema, context.req.param("id"))
+    const reference = validate(playerReferenceSchema, context.req.param("id"))
+    let id = reference
+    if (reference.length === 8) {
+      const [match] = await db.select({ id: profiles.id }).from(profiles).where(eq(profiles.publicId, reference))
+      if (!match) fail(404, "Player not found")
+      id = match.id
+    }
     const viewer = context.get("playerId")
     const [[player], sessions] = await Promise.all([
       db.select({ id: profiles.id, name: profiles.name, avatar: profiles.avatar, ...totals })

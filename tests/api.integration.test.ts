@@ -142,6 +142,11 @@ test("private room, concurrent actions, idempotency, deadlines, snapshots, and r
   expect(standings.standings.map(({ handsPlayed, handsWon, netChips }) => [handsPlayed, handsWon, netChips]))
     .toEqual([[1, 1, 10], [1, 0, -10]])
   const stats = await json<PlayerStats>(await request(`/players/${guest}/stats`, guest))
+  const { publicId } = await json<Profile>(await request("/profile", guest))
+  expect(publicId).toMatch(/^[0-9A-F]{8}$/)
+  const pastedId = encodeURIComponent(` ${publicId.toLowerCase()} `)
+  expect(await json<PlayerStats>(await request(`/players/${pastedId}/stats`, guest))).toEqual(stats)
+  expect((await json<PlayerStats>(await request(`/players/${publicId}/stats`, outsider))).sessions).toEqual([])
   expect(stats.sessions[0]).toMatchObject({ gameId, netChips: 10, stack: 1010 })
   expect((await json<PlayerStats>(await request(`/players/${guest}/stats`, outsider))).sessions).toEqual([])
 

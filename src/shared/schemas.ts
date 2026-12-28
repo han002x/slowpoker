@@ -2,6 +2,8 @@ import { z } from "zod"
 
 export const avatars = ["jade", "indigo", "gold", "rose", "sky", "plum"] as const
 export const idSchema = z.uuid()
+const publicPlayerIdSchema = z.string().toUpperCase().regex(/^[0-9A-F]{8}$/)
+export const playerReferenceSchema = z.string().trim().pipe(z.union([idSchema, publicPlayerIdSchema]))
 export const versionSchema = z.number().int().nonnegative()
 export const roomCodeSchema = z.string().trim().toUpperCase().regex(/^[0-9A-F]{8}$/, "Enter an eight-character room code")
 export const roomSettingsSchema = z.object({
