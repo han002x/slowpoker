@@ -6,7 +6,7 @@ test("eight guests join, play an all-in hand, and see their results", async ({ b
   const contexts = await Promise.all(Array.from({ length: 8 }, (_, index) => browser.newContext({
     baseURL,
     reducedMotion: "reduce",
-    viewport: index < 2 ? { width: 320 + index * 70, height: 760 } : { width: 1280, height: 720 },
+    viewport: index < 2 ? { width: 320 + index * 70, height: index === 0 ? 568 : 844 } : { width: 1280, height: 720 },
     isMobile: index < 2,
     hasTouch: index < 2,
   })))
@@ -76,7 +76,9 @@ test("eight guests join, play an all-in hand, and see their results", async ({ b
     await expect(profilePage.getByRole("heading", { name: renamed })).toBeVisible()
     await profilePage.close()
     const observer = guests[0].page
+    await observer.getByRole("button", { name: "Players (8)" }).click()
     await expect(observer.getByRole("list", { name: "Seated players" }).getByText(renamed)).toBeVisible()
+    await observer.getByRole("button", { name: "History", exact: true }).click()
     await expect(observer.getByTestId("opponent-seat").getByText(renamed)).toBeVisible({ timeout: 3000 })
 
     let game = await (await host.request.get(gameUrl)).json() as GameView
@@ -85,7 +87,9 @@ test("eight guests join, play an all-in hand, and see their results", async ({ b
       const player = players.find(({ profile }) => profile.id === actor?.id)!
       await expect(player.page.getByRole("heading", { name: "Your turn" })).toBeVisible()
       const action = player.page.waitForResponse((response) => response.url().endsWith("/actions") && response.ok())
-      await player.page.getByRole("button", { name: "All in", exact: true }).click()
+      const allIn = player.page.getByRole("button", { name: "All in", exact: true })
+      await expect(allIn).toBeInViewport({ ratio: 1 })
+      await allIn.click()
       game = await (await action).json() as GameView
     }
     expect(game.board).toHaveLength(5)
@@ -102,6 +106,8 @@ test("eight guests join, play an all-in hand, and see their results", async ({ b
     await host.getByRole("button", { name: "Room leaderboard" }).click()
     await expect(host.getByRole("heading", { name: "Room leaderboard" })).toBeVisible()
     await expect(host.getByRole("table").locator("tbody tr")).toHaveCount(8)
+    await host.setViewportSize({ width: 390, height: 844 })
+    await expect(host.getByRole("table").locator("tbody tr").last()).toBeInViewport({ ratio: 1 })
     await host.reload()
     await expect(host.getByRole("table").locator("tbody tr td:nth-child(3)")).toHaveText(Array(8).fill("1"))
     expect(errors).toEqual([])

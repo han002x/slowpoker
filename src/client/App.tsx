@@ -26,6 +26,9 @@ export function App() {
   const [pathname, query] = location.split("?")
   const roomId = pathname.match(/^\/room\/([^/]+)\/?$/)?.[1]
   const rankings = pathname === "/rankings"
+  const params = new URLSearchParams(query)
+  const rankingsRoom = rankings ? params.get("room") : roomId
+  const allTime = rankingsRoom ? `/rankings?room=${encodeURIComponent(rankingsRoom)}&scope=all` : "/rankings"
   const profilePage = pathname === "/profile"
   const [player, setProfile] = useState<Profile | null>(null)
   const [error, setError] = useState("")
@@ -47,8 +50,8 @@ export function App() {
     <header className="site-header"><div className="header-inner">
       <Link href="/" className="brand"><span className="brand-mark" aria-hidden="true" /><span>slow<span>poker</span></span></Link>
       <nav className="main-nav" aria-label="Main navigation">
-        <Link href="/" current={!rankings && !profilePage}><LayoutGrid size={16} /> Lobby</Link>
-        <Link href="/rankings" current={rankings}><Trophy size={16} /> <span>Leaderboard</span></Link>
+        <Link href="/" current={pathname === "/"}><LayoutGrid size={16} /> Lobby</Link>
+        <Link href={allTime} current={rankings}><Trophy size={16} /> <span>Leaderboard</span></Link>
       </nav>
       <Link href="/profile" className="profile-link" label="Profile" current={profilePage}>
         {player ? <Avatar player={player} /> : <CircleUserRound size={22} />}
@@ -62,9 +65,9 @@ export function App() {
         </section></main>
         : !player ? <main className="page loading" role="status">Loading your player profile…</main>
         : roomId ? <Room key={`${roomId}:${player.id}`} roomId={roomId} playerId={player.id} />
-        : rankings ? <Leaderboards key={player.id} />
+        : rankings ? <Leaderboards key={location} playerId={player.id} roomId={rankingsRoom} allTime={params.get("scope") === "all"} />
         : profilePage ? <ProfilePage key={player.id} profile={player} onProfile={setProfile} />
-        : <Lobby key={`${player.id}:${query ?? ""}`} invite={new URLSearchParams(query).get("join") ?? undefined} />}
+        : <Lobby key={`${player.id}:${query ?? ""}`} invite={params.get("join") ?? undefined} />}
     </Suspense>
     {!roomId && <footer className="site-footer page"><span><span className="brand-mark" aria-hidden="true" /> Slowpoker</span><span>Private tables · Virtual chips</span></footer>}
   </>

@@ -1,5 +1,6 @@
 import { Clock3, Minus, Plus, Sparkles } from "lucide-react"
-import { useEffect, useState } from "react"
+import { useEffect, useState, useSyncExternalStore } from "react"
+import * as Dialog from "@radix-ui/react-dialog"
 import type { CSSProperties } from "react"
 import { showdownMs, turnMs } from "../../../game/engine"
 import type { PlayerAction } from "../../../game/types"
@@ -8,17 +9,17 @@ import { ChipStack } from "../../components/chips"
 import { Avatar, Button } from "../../components/ui"
 import { chips } from "../../lib/api"
 
-function Countdown({
-  deadline,
-  serverTime,
-  durationMs,
-}: {
-  deadline: number
-  serverTime: number
-  durationMs: number
-}) {
-  const [remainingMs, setRemainingMs] = useState(Math.max(0, deadline - serverTime))
+const compact = window.matchMedia("(max-width: 860px), (max-height: 599px)")
+
+function subscribe(callback: () => void) {
+  compact.addEventListener("change", callback)
+  return () => compact.removeEventListener("change", callback)
+}
+
+function useRemaining(deadline: number | null, serverTime: number) {
+  const [remainingMs, setRemainingMs] = useState(Math.max(0, (deadline ?? serverTime) - serverTime))
   useEffect(() => {
+    if (deadline === null) return
     const initial = deadline - serverTime
     const started = performance.now()
     const update = () => setRemainingMs(Math.max(0, initial - (performance.now() - started)))
@@ -27,6 +28,10 @@ function Countdown({
     return () => clearInterval(timer)
   }, [deadline, serverTime])
 
+  return remainingMs
+}
+
+function Countdown({ remainingMs, durationMs }: { remainingMs: number; durationMs: number }) {
   const seconds = Math.ceil(remainingMs / 1000)
   const pct = Math.min(100, Math.max(0, (remainingMs / durationMs) * 100))
   const urgent = seconds <= 8 && durationMs === turnMs
@@ -79,34 +84,28 @@ export function Controls({
       ? "controls-active"
       : "controls-idle"
 
-  const raiseBounds = legal?.raise
-  const clampRaise = (target: number) =>
-    raiseBounds
-      ? Math.min(raiseBounds.max, Math.max(raiseBounds.min, Math.round(target)))
-      : 0
+  const smallScreen = useSyncExternalStore(subscribe, () => compact.matches)
+  const [sizing, setSizing] = useState(false)
+  useEffect(() => { if (!smallScreen) setSizing(false) }, [smallScreen])
+  const remainingMs = useRemaining(deadline, serverTime)
+  const clock = game.pausedMs !== null
+    ? <span className="paused-clock" role="status"><Clock3 size={14} /> Paused · {Math.ceil(game.pausedMs / 1000)}s left</span>
+    : deadline !== null && <Countdown remainingMs={remainingMs} durationMs={phase === "showdown" ? showdownMs : turnMs} />
 
-  const sliderPct = raiseBounds
-    ? raiseBounds.max === raiseBounds.min
-      ? 100
-      : ((raise - raiseBounds.min) / (raiseBounds.max - raiseBounds.min)) * 100
-    : 0
-
-  const presets = raiseBounds
-    ? [
-        { label: "Min", value: raiseBounds.min },
-        ...(game.pot > raiseBounds.min && game.pot < raiseBounds.max
-          ? [{ label: "Pot", value: clampRaise(game.pot) }]
-          : raiseBounds.min * 2 < raiseBounds.max
-            ? [{ label: "2×", value: clampRaise(raiseBounds.min * 2) }]
-            : []),
-        ...(raiseBounds.max - raiseBounds.min >= game.bigBlind * 3
-          ? [{ label: "½ Max", value: clampRaise((raiseBounds.min + raiseBounds.max) / 2) }]
-          : []),
-        ...(raiseBounds.max > raiseBounds.min
-          ? [{ label: "Max", value: raiseBounds.max }]
-          : []),
-      ].filter((item, idx, list) => list.findIndex((other) => other.value === item.value) === idx)
-    : []
+  // At the maximum, send an all-in so the history records the decision correctly.
+  const bounds = legal?.raise
+  const canSize = bounds && bounds.max > bounds.min
+  const allIn = legal?.allIn && raise === bounds?.max
+  const cost = raise - (you?.streetChips ?? 0)
+  function submitRaise() {
+    setSizing(false)
+    onAction(allIn ? { type: "all_in" } : { type: "raise", amount: raise })
+  }
+  const confirmation = <Button className="btn-3d btn-3d-raise" disabled={busy} onClick={submitRaise}>
+    {allIn ? "All in to" : "Raise to"} {chips.format(raise)}
+  </Button>
+  const amounts = canSize && <RaiseAmounts min={bounds.min} max={bounds.max} value={raise} onChange={setRaise}
+    pot={game.pot} blind={game.bigBlind} busy={busy} />
 
   return (
     <section className={`surface controls controls-3d ${consoleTone}`} aria-label="Turn controls">
@@ -120,16 +119,8 @@ export function Controls({
           )}
           <h2>{heading}</h2>
         </div>
-        {game.pausedMs !== null && <span className="paused-clock" role="status">
-          <Clock3 size={14} /> Paused · {Math.ceil(game.pausedMs / 1000)}s left
-        </span>}
-        {deadline !== null && (
-          <Countdown
-            deadline={deadline}
-            serverTime={serverTime}
-            durationMs={phase === "showdown" ? showdownMs : turnMs}
-          />
-        )}
+        {legal && you && <span className="stack-readout">Stack <strong>{chips.format(you.stack)}</strong></span>}
+        {clock}
       </div>
 
       {result ? (
@@ -162,84 +153,7 @@ export function Controls({
         </>
       ) : legal ? (
         <>
-          <div className="telemetry-strip">
-            <div>
-              <span>Pot</span>
-              <strong>{chips.format(game.pot)}</strong>
-            </div>
-            <div>
-              <span>To call</span>
-              <strong>{legal.check ? "0 (Check)" : chips.format(legal.call)}</strong>
-            </div>
-            {you && (
-              <div>
-                <span>Your stack</span>
-                <strong>{chips.format(you.stack)}</strong>
-              </div>
-            )}
-          </div>
-
-          {legal.raise && (
-            <div className="raise-console">
-              <div className="raise-slider" style={{ "--slider-pct": `${sliderPct}%` } as CSSProperties}>
-                <label className="raise-readout" htmlFor="raise-range-input">
-                  <span className="raise-caption">Raise to</span>
-                  <span className="raise-amount-chip">
-                    <ChipStack amount={raise} size="sm" maxChips={4} />
-                    <strong>{chips.format(raise)}</strong>
-                  </span>
-                </label>
-                <div className="raise-track-row">
-                  <button
-                    type="button"
-                    className="step-btn-3d"
-                    aria-label="Decrease raise"
-                    disabled={busy || raise <= legal.raise.min}
-                    onClick={() => setRaise((prev) => clampRaise(prev - game.bigBlind))}
-                  >
-                    <Minus size={14} />
-                  </button>
-                  <div className="range-well-3d">
-                    <input
-                      id="raise-range-input"
-                      aria-label="Raise to"
-                      type="range"
-                      min={legal.raise.min}
-                      max={legal.raise.max}
-                      value={raise}
-                      onChange={(event) => setRaise(event.currentTarget.valueAsNumber)}
-                      disabled={busy}
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    className="step-btn-3d"
-                    aria-label="Increase raise"
-                    disabled={busy || raise >= legal.raise.max}
-                    onClick={() => setRaise((prev) => clampRaise(prev + game.bigBlind))}
-                  >
-                    <Plus size={14} />
-                  </button>
-                </div>
-              </div>
-              {presets.length > 1 && (
-                <div className="raise-presets" role="group" aria-label="Quick raise amounts">
-                  {presets.map((preset) => (
-                    <button
-                      type="button"
-                      key={preset.label}
-                      className={`preset-pill-3d${raise === preset.value ? " preset-pill-active" : ""}`}
-                      disabled={busy}
-                      onClick={() => setRaise(preset.value)}
-                    >
-                      {preset.label}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-
+          {!smallScreen && amounts}
           <div className="action-buttons">
             <Button
               variant="danger"
@@ -257,19 +171,32 @@ export function Controls({
             >
               {legal.check ? "Check" : `Call ${chips.format(legal.call)}`}
             </Button>
-            {legal.raise && (
+            {canSize && (smallScreen ? (
+              <Dialog.Root open={sizing} onOpenChange={setSizing}>
+                <Dialog.Trigger asChild>
+                  <Button className="btn-3d btn-3d-raise" disabled={busy}>Raise…</Button>
+                </Dialog.Trigger>
+                <Dialog.Portal>
+                  <Dialog.Overlay className="dialog-overlay raise-overlay" />
+                  <Dialog.Content className="dialog-content raise-sheet">
+                    <div className="controls-heading">
+                      <Dialog.Title>Raise to</Dialog.Title>
+                      {clock}
+                      <Dialog.Close asChild><Button variant="ghost">Cancel</Button></Dialog.Close>
+                    </div>
+                    {amounts}
+                    <Dialog.Description aria-live="polite">
+                      <span>Add {chips.format(cost)} chips</span>
+                      {you && <span>{chips.format(you.stack - cost)} left</span>}
+                    </Dialog.Description>
+                    {confirmation}
+                  </Dialog.Content>
+                </Dialog.Portal>
+              </Dialog.Root>
+            ) : confirmation)}
+            {!canSize && legal.allIn && (
               <Button
-                className="btn-3d btn-3d-raise"
-                disabled={busy}
-                onClick={() => onAction({ type: "raise", amount: raise })}
-              >
-                Raise
-              </Button>
-            )}
-            {legal.allIn && (
-              <Button
-                variant={legal.raise ? "outline" : "default"}
-                className={`btn-3d ${legal.raise ? "btn-3d-allin" : "btn-3d-allin-primary"}`}
+                className="btn-3d btn-3d-allin-primary"
                 disabled={busy}
                 onClick={() => onAction({ type: "all_in" })}
               >
@@ -290,4 +217,43 @@ export function Controls({
       )}
     </section>
   )
+}
+
+function RaiseAmounts({ min, max, value, onChange, pot, blind, busy }: {
+  min: number
+  max: number
+  value: number
+  onChange: (value: number) => void
+  pot: number
+  blind: number
+  busy: boolean
+}) {
+  const quick = pot > min && pot < max ? pot : min * 2
+  const midpoint = Math.round((min + max) / 2)
+  const presets = [...new Set([min, quick, midpoint, max])].filter((amount) => amount <= max).sort((a, b) => a - b)
+  const sliderPct = ((value - min) / (max - min)) * 100
+  return <div className="raise-console">
+    <div className="raise-slider" style={{ "--slider-pct": `${sliderPct}%` } as CSSProperties}>
+      <label className="raise-readout" htmlFor="raise-range-input">
+        <span className="raise-caption">Raise to</span>
+        <span className="raise-amount-chip"><strong>{chips.format(value)}</strong></span>
+      </label>
+      <div className="raise-track-row">
+        <button type="button" className="step-btn-3d" aria-label="Decrease raise" disabled={busy || value <= min}
+          onClick={() => onChange(Math.max(min, value - blind))}><Minus size={16} /></button>
+        <div className="range-well-3d">
+          <input id="raise-range-input" aria-label="Raise to" type="range" min={min} max={max}
+            value={value} onChange={(event) => onChange(event.currentTarget.valueAsNumber)} disabled={busy} />
+        </div>
+        <button type="button" className="step-btn-3d" aria-label="Increase raise" disabled={busy || value >= max}
+          onClick={() => onChange(Math.min(max, value + blind))}><Plus size={16} /></button>
+      </div>
+    </div>
+    <div className="raise-presets" role="group" aria-label="Quick raise amounts">
+      {presets.map((amount) => <button type="button" key={amount} aria-pressed={value === amount}
+        className="preset-pill-3d" disabled={busy} onClick={() => onChange(amount)}>
+        {amount === max ? "All in" : `${amount === min ? "Min " : ""}${chips.format(amount)}`}
+      </button>)}
+    </div>
+  </div>
 }

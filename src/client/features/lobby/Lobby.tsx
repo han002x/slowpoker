@@ -1,4 +1,4 @@
-import { ArrowDownRight, ArrowRight, CirclePlus, Coins, Layers, LockKeyhole, UsersRound } from "lucide-react"
+import { ArrowRight, CirclePlus, Coins, KeyRound, Layers, LockKeyhole, UsersRound } from "lucide-react"
 import { useEffect, useState } from "react"
 import type { FormEvent } from "react"
 import { roomCodeSchema, roomSettingsSchema } from "../../../shared/schemas"
@@ -76,12 +76,57 @@ export default function Lobby({ invite }: { invite?: string }) {
     }
   }
 
+  const active = tables?.filter((table) => table.status === "playing") ?? []
+  const resume = !invite && active.length > 0
+  const createPanel = <article className="surface lobby-action">
+    <div className="eyebrow"><CirclePlus size={16} /> Host a game</div>
+    <div><h2>Create a room</h2><p className="muted">Set the blinds and invite friends.</p></div>
+    <Button variant={invite || resume ? "outline" : "default"}
+      onClick={() => { setError(""); setTournament(false); setCreate(true) }} disabled={pending !== null}>
+      Create room <ArrowRight size={17} />
+    </Button>
+  </article>
+  const joinPanel = <article className={`surface lobby-action${invite ? " lobby-primary" : ""}`}>
+    <div className="eyebrow"><KeyRound size={16} /> {invite ? "Your invitation" : "Have a code?"}</div>
+    <div><h2>{invite ? "Join a private room" : "Join a room"}</h2>
+      {!invite && <p className="muted">Use the code from your host.</p>}</div>
+    <form className="join-form" onSubmit={join}>
+      <Input aria-label="Room code" placeholder="Room code" value={code} maxLength={8}
+        autoCapitalize="characters" autoComplete="off" spellCheck={false}
+        onChange={(event) => { setCode(event.currentTarget.value.toUpperCase()); setError("") }} required />
+      <Button variant={invite ? "default" : "outline"} type="submit" disabled={pending !== null}>
+        {pending === "join" ? "Joining…" : "Join room"} <ArrowRight size={16} />
+      </Button>
+    </form>
+    {!create && <ErrorText>{error}</ErrorText>}
+  </article>
+  const tablePanel = <section className={`surface my-tables${resume ? " lobby-primary" : ""}`} aria-labelledby="my-tables-heading">
+    <h2 id="my-tables-heading" className="eyebrow"><Layers size={16} /> My tables</h2>
+    {tablesError ? <>
+      <ErrorText>{tablesError}</ErrorText>
+      <Button variant="outline" onClick={() => {
+        setTablesError("")
+        setTablesAttempt((current) => current + 1)
+      }}>Retry</Button>
+    </> : tables === null ? <p className="muted">Loading your tables…</p>
+      : tables.length ? <ul className="my-tables-list" tabIndex={0} aria-label="Your rooms">
+        {[...active, ...tables.filter((table) => table.status !== "playing")].map(({ id, name, status }) => <li key={id}>
+          <a href={`/room/${id}`}>
+            <strong>{name}</strong>
+            <span className="muted">{tableStatus[status]}</span>
+            {resume && status === "playing"
+              ? <span className="button button-primary">Return to table <ArrowRight size={16} /></span>
+              : <ArrowRight size={16} />}
+          </a>
+        </li>)}
+      </ul> : <p className="muted">Tables you create or join will appear here.</p>}
+  </section>
+
   return <main className="page lobby">
     <section className="lobby-hero">
       <div className="hero-copy">
         <span className="eyebrow"><span aria-hidden="true">♠</span> No-limit poker</span>
         <h1>Texas Hold’em<br /><em>with friends.</em></h1>
-        <p>Host a table and share an invite, or enter a room code to join the game.</p>
         <div className="hero-details">
           <span><UsersRound size={15} /> 2–8 players</span>
           <span><LockKeyhole size={15} /> Invite only</span>
@@ -95,47 +140,16 @@ export default function Lobby({ invite }: { invite?: string }) {
         </div>
         <div className="mascot-card mascot-spade">
           <span>A<br />♠</span>
-          <img src="/slowpoke.jpg" width="250" height="250" alt="" />
+          <img src="/spade.svg" width="250" height="250" alt="" />
           <span>A<br />♠</span>
         </div>
       </div>
     </section>
-    <section className="lobby-actions" aria-label="Poker rooms">
-      <article className="surface lobby-action">
-        <div className="action-icon"><CirclePlus size={23} strokeWidth={1.6} /></div>
-        <div><h2>Create a room</h2><p className="muted">Set the stakes, then invite your friends.</p></div>
-        <Button onClick={() => { setError(""); setTournament(false); setCreate(true) }} disabled={pending !== null}>
-          Create room <ArrowRight size={17} />
-        </Button>
-      </article>
-      <article className="surface lobby-action">
-        <div className="action-icon action-icon-secondary"><ArrowDownRight size={23} strokeWidth={1.6} /></div>
-        <div><h2>Join a room</h2><p className="muted">Enter the invite code from your host.</p></div>
-        <form className="join-form" onSubmit={join}>
-          <Input aria-label="Room code" placeholder="Room code" value={code} maxLength={8}
-            autoCapitalize="characters" autoComplete="off" spellCheck={false}
-            onChange={(event) => setCode(event.currentTarget.value.toUpperCase())} required />
-          <Button variant="outline" type="submit" disabled={pending !== null}>{pending === "join" ? "Joining…" : "Join room"} <ArrowRight size={17} /></Button>
-        </form>
-        {!create && <ErrorText>{error}</ErrorText>}
-      </article>
-    </section>
-    <section className="surface content-panel my-tables" aria-labelledby="my-tables-heading">
-      <h2 id="my-tables-heading"><span className="action-icon"><Layers size={22} strokeWidth={1.6} /></span>My tables</h2>
-      {tablesError ? <>
-        <ErrorText>{tablesError}</ErrorText>
-        <Button variant="outline" onClick={() => {
-          setTablesError("")
-          setTablesAttempt((current) => current + 1)
-        }}>Retry</Button>
-      </> : tables === null ? <p className="muted" role="status">Loading your tables…</p>
-        : tables.length ? <ul className="my-tables-list" tabIndex={0} aria-label="Your rooms">
-          {tables.map(({ id, name, status }) => <li key={id}>
-            <a href={`/room/${id}`}><strong>{name}</strong><ArrowRight size={16} aria-hidden="true" /></a>
-            <span className="muted">{tableStatus[status]}</span>
-          </li>)}
-        </ul> : <p className="muted">Tables you create or join will appear here.</p>}
-    </section>
+    <div className={`lobby-actions${invite ? " has-invite" : ""}`}>
+      {invite ? <>{joinPanel}{createPanel}{tablePanel}</>
+        : resume ? <>{tablePanel}{joinPanel}{createPanel}</>
+        : <>{createPanel}{joinPanel}{tablePanel}</>}
+    </div>
     <Dialog open={create} onOpenChange={(open) => { setCreate(open); setError("") }} title="Create a room"
       description="Choose your table settings and share the invitation.">
       <form className="form-grid room-settings" onSubmit={createRoom}>
