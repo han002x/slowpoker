@@ -1,6 +1,5 @@
 import { memo } from "react"
 import type { CSSProperties } from "react"
-import { turnMs } from "../../../game/engine"
 import type { PlayerAction } from "../../../game/types"
 import type { GameView, Member } from "../../../shared/contracts"
 import { PlayingCard } from "../../components/cards"
@@ -48,9 +47,9 @@ function shortActionTag(action: PlayerAction) {
   }
 }
 
-function SeatTimerRing({ deadline, serverTime }: { deadline: number; serverTime: number }) {
+function SeatTimerRing({ deadline, serverTime, durationMs }: { deadline: number; serverTime: number; durationMs: number }) {
   const remaining = Math.max(0, deadline - serverTime)
-  const ratio = Math.min(1, Math.max(0.02, remaining / turnMs))
+  const ratio = Math.min(1, Math.max(0.02, remaining / durationMs))
   return (
     <svg
       className="seat-timer-svg"
@@ -89,11 +88,13 @@ export const Table = memo(function Table({
   members,
   playerId,
   online,
+  decisionTimeMs,
 }: {
   game: GameView | null
   members: Member[]
   playerId: string
   online: string[]
+  decisionTimeMs: number
 }) {
   const seats = game?.players ?? members
   const ownSeat = seats.findIndex((player) => player.id === playerId)
@@ -281,6 +282,7 @@ export const Table = memo(function Table({
                     key={`${game.version}:${game.deadline}`}
                     deadline={game.deadline}
                     serverTime={game.serverTime}
+                    durationMs={decisionTimeMs}
                   />
                 )}
                 <Avatar player={player} online={isYou || online.includes(player.id)} />

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { legalActions } from "../src/game/betting"
+import { nextClockCheck } from "../src/game/clocks"
 import { shuffledDeck } from "../src/game/deck"
 import { act, deal, tick, turnMs } from "../src/game/engine"
 import { compareRanks, evaluate } from "../src/game/evaluator"
@@ -146,6 +147,29 @@ test("seeded tables conserve chips on every transition across different table si
 })
 
 describe("tournament and idle clocks", () => {
+  test("an idle hand clock preserves unused time and resolves exhausted turns without the actor", () => {
+    const start = deal(seats(100, 100), { ...blinds, idleMode: true, handTimeSeconds: 8 }, 0, fixed)
+    const running = tick(start, 2_000, fixed, "0").state
+    const confirmed = tick(running, 7_000, fixed, "0").state
+    const paused = tick(confirmed, 17_000, fixed, "1").state
+    expect(paused.deadline).toBeNull()
+    expect(paused.idle?.remainingMs).toBe(3_000)
+    const resumed = tick(paused, 50_000, fixed, "0").state
+    const called = act(resumed, "0", { type: "call" }, 51_000).state
+    const flop = act(called, "1", { type: "check" }, 52_000).state
+    const backToHost = act(flop, "1", { type: "check" }, 52_000).state
+    expect(backToHost.idle?.remainingMs).toBe(2_000)
+    const hostTurn = tick(backToHost, 60_000, fixed, "0").state
+    expect(hostTurn.deadline).toBe(62_000)
+    const expired = tick(hostTurn, 62_000, fixed, "0")
+    expect(expired.event).toMatchObject({ automatic: true, action: { type: "check" } })
+    const raised = act(expired.state, "1", { type: "raise", amount: 10 }, 62_000).state
+    expect(nextClockCheck(raised, "1")).toBe(62_000)
+    expect(tick(raised, 62_000, fixed, "1").event).toMatchObject({
+      automatic: true, playerId: "0", action: { type: "fold" },
+    })
+  })
+
   test("doubles after each group of completed hands and uses the level for raises", () => {
     let state = deal(seats(1000, 1000), { ...blinds, blindMode: "hands", blindInterval: 2 }, 0, fixed)
     for (const level of [1, 1, 2, 2, 3]) {

@@ -37,7 +37,7 @@ export function blindsForDeal(seats: Seat[], rules: TableRules, now: number, pre
 
 export function nextClockCheck(state: GameState, viewerId?: string): number | null {
   const { idle, actor, deadline } = state
-  if (!idle || actor === null) return deadline
+  if (!idle || idle.remainingMs === 0 || actor === null) return deadline
   if (state.players.some((player) => player.seat === actor && player.id === viewerId)) {
     return deadline === null ? idle.seenAt : Math.min(deadline, idle.seenAt + heartbeatMs)
   }
@@ -48,7 +48,8 @@ export function nextClockCheck(state: GameState, viewerId?: string): number | nu
 // A missing heartbeat freezes both clocks at the last confirmed instant.
 export function syncTurn(state: GameState, now: number, viewerId?: string): GameState {
   const { idle, deadline } = state
-  if (!idle || state.actor === null) return state
+  // An exhausted hand clock needs no heartbeat to resolve the next action.
+  if (!idle || idle.remainingMs === 0 || state.actor === null) return state
   const present = state.players.some((player) => player.seat === state.actor && player.id === viewerId)
   const paused = deadline === null || now - idle.seenAt >= idleGraceMs
   if (!present) return paused && deadline !== null ? { ...state, deadline: null } : state
