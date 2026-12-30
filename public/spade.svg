@@ -1,8 +1,38 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <style>#after-hours:target { fill: #62e4ff; }</style>
-  <mask id="eyes">
-    <rect width="64" height="64" fill="white"/>
-    <path fill="none" stroke="black" stroke-width="4" stroke-linecap="round" d="M15 31q5 7 11 0m12 0q6 7 11 0"/>
-  </mask>
-  <path id="after-hours" fill="#f1c872" mask="url(#eyes)" d="M32 2C26 11 3 21 3 35c0 14 16 20 26 10-1 6-4 11-9 14h24c-5-3-8-8-9-14 10 10 26 4 26-10C61 21 38 11 32 2Z"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <style>
+    #after-hours:target { fill: #62e4ff; }
+    @media (max-width: 24px) {
+      .detail { display: none; }
+      .pupils { stroke-width: 3; }
+    }
+  </style>
+  <g fill="#ff91b6" stroke="#311f32" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
+    <!-- Curled ears and cheeks -->
+    <path d="M40 36C38 5 3 9 4 30c1 12 12 18 23 14M88 36c2-31 37-27 36-6-1 12-12 18-23 14"/>
+    <path class="detail" fill="none" stroke-width="3.5" d="M19 36c-11-1-7-17 2-12 4 2 2 7-1 6m89 6c11-1 7-17-2-12-4 2-2 7 1 6"/>
+    <path d="M64 21C25 21 6 53 6 78c0 23 20 32 58 32s58-9 58-32c0-25-19-57-58-57Z"/>
+
+    <!-- Dealer visor -->
+    <g id="after-hours" fill="#f1c872">
+      <path d="M28 35l5-21Q34 9 39 8Q64 0 89 8Q94 9 95 14l5 21Z"/>
+      <path stroke-width="4" d="M23 37Q24 34 28 33Q64 26 100 33Q104 34 105 37l2 4q1 4-4 3Q64 36 25 44q-5 1-4-3Z"/>
+    </g>
+    <path fill="#311f32" stroke="none" d="M64 9c-2 3-8 5-8 9 0 4 4 6 7 3l-2 4h6l-2-4c3 3 7 1 7-3 0-4-6-6-8-9Z"/>
+
+    <g fill="white" stroke-width="4">
+      <circle cx="38" cy="64" r="15"/>
+      <circle cx="90" cy="64" r="15"/>
+    </g>
+    <g class="pupils" fill="#311f32" stroke-width="0">
+      <circle cx="39" cy="62" r="3"/>
+      <circle cx="89" cy="62" r="3"/>
+    </g>
+
+    <!-- Muzzle and smile -->
+    <path fill="#ffebbd" d="M64 68c-26 0-48 11-48 25 0 13 20 27 48 27s48-14 48-27c0-14-22-25-48-25Z"/>
+    <path stroke-width="4" d="M55 80l-1 2m19-2 1 2"/>
+    <path fill="#622841" stroke-width="4" d="M28 90q36 7 72 0c-8 29-64 29-72 0Z"/>
+    <path fill="#ff90a3" stroke="none" d="M45 106q19-15 38 0-19 8-38 0Z"/>
+    <path class="detail" fill="white" stroke="none" d="M39 94l9 1q-4 12-9-1Zm50 0-9 1q4 12 9-1Z"/>
+  </g>
 </svg>

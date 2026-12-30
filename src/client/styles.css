@@ -209,8 +209,6 @@ label > .input, label > select { margin-top: 7px; }
   width: 66%;
   height: auto;
   aspect-ratio: 1;
-  background: var(--selected);
-  mask: url("/spade.svg") center / contain no-repeat;
 }
 
 .lobby-player {
@@ -1187,6 +1185,7 @@ td small { display: block; color: var(--muted); font-size: .72rem; }
   background: radial-gradient(ellipse at center, #0006, transparent 76%);
 }
 .waiting-emblem {
+  background-size: 86%;
   width: clamp(32px, 10cqh, 58px);
   aspect-ratio: 1;
   height: auto;
