@@ -9,13 +9,13 @@ import { idSchema, joinSchema, roomSettingsSchema } from "../../shared/schemas"
 import { body, fail, validate } from "../http"
 import type { ApiEnvironment, Dependencies } from "../http"
 import { limit } from "../middleware/auth"
-import { members } from "../membership"
+import { members, withRoomActivity } from "../membership"
 import { saveInitialState } from "./games"
 
 async function roomSnapshot(db: Database, roomId: string, playerId: string): Promise<RoomSync> {
   const membership = db.select({ seat: roomMembers.seat }).from(roomMembers)
     .where(and(eq(roomMembers.roomId, roomId), eq(roomMembers.playerId, playerId)))
-  const rows = await db.select({
+  const rows = await withRoomActivity(db, roomId, playerId).select({
     room: rooms,
     game: { id: games.id, status: games.status },
     version: gameStates.version,
@@ -73,7 +73,8 @@ export function roomRoutes({ db, now = Date.now }: Dependencies) {
     const { code } = await body(context, joinSchema)
     const playerId = context.get("playerId")
     const roomId = await db.transaction(async (tx) => {
-      const [room] = await tx.select().from(rooms).where(eq(rooms.code, code)).for("update")
+      const [room] = await tx.update(rooms).set({ lastActiveAt: sql`statement_timestamp()` })
+        .where(eq(rooms.code, code)).returning()
       if (!room) fail(404, "Room code not found")
       const seated = await members(tx, room.id)
       if (seated.some((member) => member.id === playerId)) return room.id
@@ -109,7 +110,8 @@ export function roomRoutes({ db, now = Date.now }: Dependencies) {
   route.post("/:id/start", limit(db, "start", 10), async (context) => {
     const id = validate(idSchema, context.req.param("id"))
     const gameId = await db.transaction(async (tx) => {
-      const [room] = await tx.select().from(rooms).where(eq(rooms.id, id)).for("update")
+      const [room] = await tx.update(rooms).set({ lastActiveAt: sql`statement_timestamp()` })
+        .where(eq(rooms.id, id)).returning()
       if (!room) fail(404, "Room not found")
       if (room.hostId !== context.get("playerId")) fail(403, "Only the host can start this game")
       if (room.currentGameId) {

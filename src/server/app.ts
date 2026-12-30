@@ -1,6 +1,7 @@
 import { Hono } from "hono"
 import { bodyLimit } from "hono/body-limit"
 import { HTTPException } from "hono/http-exception"
+import { cleanupIdle } from "./cleanup"
 import type { ApiEnvironment, Dependencies } from "./http"
 import { requirePlayer, startSession } from "./middleware/auth"
 import { gameRoutes } from "./routes/games"
@@ -21,6 +22,14 @@ export function createApp(dependencies: Dependencies) {
       return context.json({ error: "Request origin is not allowed" }, 403)
     }
     await next()
+  })
+  app.get("/cron/cleanup", async (context) => {
+    const secret = dependencies.cronSecret
+    if (!secret || context.req.header("Authorization") !== `Bearer ${secret}`) {
+      return context.json({ error: "Unauthorized" }, 401)
+    }
+    if (context.req.method !== "GET") return context.body(null, 405)
+    return context.json(await cleanupIdle(dependencies.db))
   })
   app.post("/session", (context) => startSession(context, dependencies.db))
   app.use("*", requirePlayer(dependencies.db))

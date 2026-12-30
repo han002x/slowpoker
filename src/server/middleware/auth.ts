@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto"
 import { getCookie, setCookie } from "hono/cookie"
 import { createMiddleware } from "hono/factory"
 import type { Context } from "hono"
-import { and, eq, gt, sql } from "drizzle-orm"
+import { and, eq, gt, lt, sql } from "drizzle-orm"
 import type { Database } from "../../db/client"
 import { playerSessions, profiles, rateLimits } from "../../db/schema"
 import { fail } from "../http"
@@ -21,11 +21,24 @@ function activeSession(token: string) {
   return and(eq(playerSessions.tokenHash, hashToken(token)), gt(playerSessions.expiresAt, sql`now()`))
 }
 
+// Fold activity into authentication without a write on every room poll.
+function withPlayerActivity(db: Database, token: string) {
+  const player = db.select({ id: playerSessions.playerId }).from(playerSessions).where(activeSession(token))
+  const activity = db.$with("player_activity").as(
+    db.update(profiles).set({ lastActiveAt: sql`statement_timestamp()` }).where(and(
+      eq(profiles.id, player),
+      lt(profiles.lastActiveAt, sql`statement_timestamp() - interval '1 minute'`),
+    )),
+  )
+  return db.with(activity)
+}
+
 export async function startSession(context: Context, db: Database) {
   let token = sessionToken(context)
   const expiresAt = new Date(Date.now() + sessionSeconds * 1000)
   const [existing] = token
-    ? await db.update(playerSessions).set({ expiresAt }).where(activeSession(token)).returning({ id: playerSessions.playerId })
+    ? await withPlayerActivity(db, token).update(playerSessions).set({ expiresAt })
+      .where(activeSession(token)).returning({ id: playerSessions.playerId })
     : []
   if (!existing || !token) {
     const newToken = randomBytes(32).toString("base64url")
@@ -57,7 +70,8 @@ export function requirePlayer(db: Database) {
   return createMiddleware<ApiEnvironment>(async (context, next) => {
     const token = sessionToken(context)
     if (!token) fail(401, "Your player session is unavailable. Refresh to reconnect.")
-    const [session] = await db.select({ playerId: playerSessions.playerId }).from(playerSessions).where(activeSession(token))
+    const [session] = await withPlayerActivity(db, token).select({ playerId: playerSessions.playerId })
+      .from(playerSessions).where(activeSession(token))
     if (!session) fail(401, "Your player session has expired. Refresh to reconnect.")
     context.set("playerId", session.playerId)
     await next()

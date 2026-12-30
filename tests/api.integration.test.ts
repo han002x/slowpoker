@@ -236,3 +236,67 @@ test("action history pages across hands without exposing private state", async (
     { version: 0, hand: 1, playerId: host, phase: "preflop", action: { type: "fold" }, automatic: true, chips: 0 },
   ] })
 })
+
+test("daily cleanup expires idle data once, keeping live rooms and all-time scores", async () => {
+  const cronSecret = "test-cleanup-secret"
+  const cron = createApp({ db: database.db, cronSecret })
+  const path = "/api/cron/cleanup"
+  const cleanup = async () => json<{ rooms: number; profiles: number }>(
+    await cron.request(path, { headers: { Authorization: `Bearer ${cronSecret}` } }),
+  )
+  const [winner, folded, dormant, recent, resumed, seated, visitor] = await Promise.all(Array.from({ length: 7 }, createPlayer))
+  const createRoom = async (id: string) => json<RoomView>(await request("/rooms", id, settings), 201)
+  const old = await createRoom(folded)
+  await json(await request("/rooms/join", winner, { code: old.code }))
+  const { gameId } = await json<{ gameId: string }>(await request(`/rooms/${old.id}/start`, folded, {}), 201)
+  await json(await request(`/games/${gameId}/actions`, folded, {
+    id: crypto.randomUUID(), version: 0, action: { type: "fold" },
+  }))
+  const stats = async () => json<PlayerStats>(await request(`/players/${winner}/stats`, winner))
+  const before = await stats()
+  expect(before.totals).toMatchObject({ handsPlayed: 1, handsWon: 1, netChips: 5 })
+  const empty = await createRoom(dormant)
+  const live = await createRoom(winner)
+  await json(await request("/rooms/join", seated, { code: live.code }))
+  const young = await createRoom(recent)
+  const { db } = database
+  await db.execute(sql`update rooms set last_active_at = now() - interval '7 days'
+    where id in (${old.id}, ${empty.id}, ${live.id})`)
+  await db.execute(sql`update rooms set last_active_at = now() - interval '6 days 23 hours' where id = ${young.id}`)
+  await db.execute(sql`update profiles set last_active_at = now() - interval '30 days'
+    where id in (${dormant}, ${visitor}, ${resumed}, ${seated})`)
+  await db.execute(sql`update profiles set last_active_at = now() - interval '29 days 23 hours' where id = ${folded}`)
+
+  // Listing rooms and unsuccessful access must not keep the old room alive.
+  await json(await request("/rooms", winner))
+  expect((await request(`/rooms/${old.id}/sync`, recent, {})).status).toBe(404)
+  await json(await request(`/rooms/${live.id}/sync`, winner, {}))
+  await json(await request("/session", resumed, {}))
+  await json(await request("/profile", visitor))
+  expect((await cron.request(path, { headers: { Cookie: cookies.get(winner)! } })).status).toBe(401)
+  expect((await app.request(path, { headers: { Authorization: "Bearer undefined" } })).status).toBe(401)
+  expect((await cron.request(path, { headers: { Authorization: "Bearer wrong" } })).status).toBe(401)
+
+  const counts = await Promise.all([cleanup(), cleanup()])
+  expect(counts).toContainEqual({ rooms: 2, profiles: 1 })
+  expect(counts).toContainEqual({ rooms: 0, profiles: 0 })
+  expect(await cleanup()).toEqual({ rooms: 0, profiles: 0 })
+  expect((await request(`/rooms/${old.id}`, winner)).status).toBe(404)
+  expect((await request(`/games/${gameId}`, winner)).status).toBe(404)
+  expect((await request("/profile", dormant)).status).toBe(401)
+  const { rows: [remaining] } = await db.execute(sql`select
+    (select count(*)::int from rate_limits where player_id = ${dormant}) as limits,
+    (select count(*)::int from profiles where id = ${dormant}) as profiles,
+    (select count(*)::int from game_actions where game_id = ${gameId}) as actions,
+    (select count(*)::int from game_results where game_id = ${gameId}) as results`)
+  expect(remaining).toEqual({ limits: 0, profiles: 0, actions: 0, results: 0 })
+  expect((await request("/profile", resumed)).status).toBe(200)
+  expect((await request("/profile", visitor)).status).toBe(200)
+  expect((await request("/profile", folded)).status).toBe(200)
+  expect((await request(`/rooms/${live.id}`, seated)).status).toBe(200)
+  expect((await request(`/rooms/${young.id}`, recent)).status).toBe(200)
+  expect(await stats()).toEqual({ totals: before.totals, sessions: [] })
+  const rankings = await json<{ standings: Standing[] }>(await request("/leaderboards", winner))
+  expect(rankings.standings).toContainEqual(before.totals)
+  expect(await json(await request(`/leaderboards?room=${live.id}`, winner))).toEqual({ standings: [] })
+})

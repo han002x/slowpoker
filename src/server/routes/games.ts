@@ -12,7 +12,7 @@ import { actionRequestSchema, historyQuerySchema, idSchema } from "../../shared/
 import { body, fail, validate } from "../http"
 import type { ApiEnvironment, Dependencies } from "../http"
 import { limit } from "../middleware/auth"
-import { members } from "../membership"
+import { members, withRoomActivity } from "../membership"
 
 type Snapshot = typeof gameStates.$inferSelect
 
@@ -41,7 +41,8 @@ async function saveTransition(tx: Transaction, before: Snapshot, state: GameStat
 }
 
 async function authorizedGame(db: Database, gameId: string, id: string) {
-  const [game] = await db.select({ roomId: games.roomId })
+  const room = db.select({ id: games.roomId }).from(games).where(eq(games.id, gameId))
+  const [game] = await withRoomActivity(db, room, id).select({ roomId: games.roomId })
     .from(games).innerJoin(roomMembers, and(eq(roomMembers.roomId, games.roomId), eq(roomMembers.playerId, id)))
     .where(eq(games.id, gameId))
   if (!game) fail(404, "Game not found")
