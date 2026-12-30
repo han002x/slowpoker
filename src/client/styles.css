@@ -2436,6 +2436,38 @@ td small { display: block; color: var(--muted); font-size: .72rem; }
   .room-playing .stack-readout { font-size: .75rem; }
   .room-playing .controls-title-row h2 { font-size: 1rem; }
 }
+
+/* Nine seats share the top rail four ways. Keep side bets clear of the next pair of cards. */
+.felt-area[data-seats="9"] .seat-badge { max-width: 19cqw; }
+.felt-area[data-seats="9"] .table-waiting { max-width: 55cqw; padding-inline: 0; }
+.felt-area[data-seats="9"] .table-waiting strong { white-space: normal; }
+.felt-area[data-seats="9"] :is(.blind-token, .dealer-button) {
+  top: -13px;
+  left: auto;
+  right: -4px;
+}
+@container poker-felt (376px <= height < 420px) {
+  [data-seats="9"] .seat-you { top: 89%; }
+}
+@container poker-felt (height >= 420px) {
+  [data-seats="9"] .seat-depth-mid .seat-bet { left: 50%; right: auto; transform: translateX(-50%); }
+  [data-seats="9"] .seat-you { top: 85%; }
+  [data-seats="9"] [data-bet-dir="hero"] .seat-bet { top: calc(100% + 10px); bottom: auto; padding-block: 1px; }
+}
+@container poker-felt (width < 480px) {
+  [data-seats="9"] .guest-prefix { display: none; }
+}
+@container poker-felt (width < 650px) {
+  [data-seats="9"] :is(.community .playing-card, .empty-card) { max-width: 8cqw; }
+  [data-seats="9"] .seat-badge .avatar { display: none; }
+  [data-seats="9"] .seat-badge { min-width: 50px; justify-content: center; text-align: center; padding-inline: 4px; }
+  [data-seats="9"] .seat-bet { justify-content: center; }
+  [data-seats="9"] .seat-copy strong { max-width: 100%; }
+}
+@media (max-width: 860px), (max-height: 599px) {
+  .room-playing .felt-area[data-seats="9"] { min-height: 344px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .playing-card,
   .card-3d-body,
