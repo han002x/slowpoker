@@ -3,7 +3,7 @@ import { Hono } from "hono"
 import type { Database, Transaction } from "../../db/client"
 import { gameActions, gamePlacements, gameResults, gameStates, games, hands, roomMembers } from "../../db/schema"
 import { legalActions } from "../../game/betting"
-import { nextClockCheck } from "../../game/clocks"
+import { isClockPaused, nextClockCheck } from "../../game/clocks"
 import { secureIndex } from "../../game/deck"
 import { act, InvalidAction, tick } from "../../game/engine"
 import { resolveGamePlacements } from "../../game/rating"
@@ -92,10 +92,9 @@ async function view(db: Database, roomId: string, row: Snapshot, id: string, now
   const [seated, recent] = await Promise.all([members(db, roomId), history(db, gameId, version)])
   const { phase, board, hand, deadline, actor, dealer, smallBlind, bigBlind, smallBlindSeat, bigBlindSeat } = state
   const legal = legalActions(state, id)
-  const idle = actor !== null ? state.idle : undefined
   return {
     blindLevel: state.tournament?.level ?? null,
-    pausedMs: idle && deadline === null ? idle.remainingMs : null,
+    clockPaused: isClockPaused(state),
     refreshAt: nextClockCheck(state, id),
     id: gameId, version, serverTime: now, phase, board, hand, deadline, actor, dealer, smallBlind,
     bigBlind, smallBlindSeat, bigBlindSeat, ...recent, legal,
@@ -125,7 +124,8 @@ async function resolveDeadline(tx: Transaction, row: Snapshot, now: number, view
   const { state, event } = tick(row.snapshot, now, secureIndex, viewerId)
   if (state === row.snapshot) return row
   // A heartbeat alone must not invalidate an action already in flight.
-  if (!event && state.hand === row.snapshot.hand && state.deadline === row.snapshot.deadline) {
+  if (!event && state.hand === row.snapshot.hand && state.deadline === row.snapshot.deadline
+    && isClockPaused(state) === isClockPaused(row.snapshot)) {
     await tx.update(gameStates).set({ snapshot: state }).where(eq(gameStates.gameId, row.gameId))
     return { ...row, snapshot: state }
   }

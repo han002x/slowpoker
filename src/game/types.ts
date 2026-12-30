@@ -41,7 +41,6 @@ export interface TableRules {
   bigBlind: number
   blindMode?: "fixed" | "hands" | "minutes"
   blindInterval?: number
-  idleMode?: boolean
   handTimeSeconds?: number | null
 }
 
@@ -59,7 +58,7 @@ export interface GameState {
     level: number
     maxLevel: number
   }
-  idle?: { seenAt: number; remainingMs: number }
+  idle?: { seenAt: number; paused?: boolean; remainingMs?: number }
   handTimeSeconds?: number
   phase: Exclude<GamePhase, "waiting">
   hand: number

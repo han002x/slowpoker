@@ -1,11 +1,10 @@
 import { commit, legalActions, needsAction } from "./betting"
-import { blindsForDeal, syncTurn, turnMs } from "./clocks"
+import { blindsForDeal, syncTurn } from "./clocks"
 import { shuffledDeck } from "./deck"
 import type { RandomIndex } from "./deck"
 import { clockwise, settlePots } from "./pots"
 import type { GameEvent, GameState, HandPlayer, PlayerAction, Seat, Street, TableRules } from "./types"
 
-export { turnMs }
 export const showdownMs = 7_000
 export class InvalidAction extends Error {}
 
@@ -57,10 +56,9 @@ function advance(state: GameState, after: number, now: number) {
   while (state.phase !== "showdown" && state.phase !== "completed") {
     const next = clockwise(state.players, after).find((player) => needsAction(state, player))
     if (next) {
-      const remainingMs = next.handTimeLeftMs ?? turnMs
       state.actor = next.seat
-      state.deadline = state.idle && remainingMs > 0 ? null : now + remainingMs
-      if (state.idle) state.idle = { seenAt: now, remainingMs }
+      state.deadline = next.handTimeLeftMs === undefined ? null : now + next.handTimeLeftMs
+      if (state.idle) state.idle = { seenAt: now, paused: true }
       return
     }
     if (state.phase === "river") {
@@ -121,7 +119,9 @@ export function deal(
   commit(big, blinds.bigBlind)
   const state: GameState = {
     handTimeSeconds,
-    idle: previous?.idle || rules.idleMode ? { seenAt: now, remainingMs: turnMs } : undefined,
+    idle: handTimeSeconds === undefined && blinds.tournament?.unit === "minutes"
+      ? { seenAt: now, paused: true }
+      : undefined,
     ...blinds, players, dealer: dealer.seat, smallBlindSeat: small.seat, bigBlindSeat: big.seat,
     phase: "preflop", hand: (previous?.hand ?? 0) + 1, board: [], deck,
     bet: blinds.bigBlind, minRaise: blinds.bigBlind, actor: null, deadline: null, result: null,
@@ -176,6 +176,5 @@ export function tick(original: GameState, now: number, random: RandomIndex, view
     return { state: syncTurn(next, now, viewerId), event: null }
   }
   const player = state.players.find((candidate) => candidate.seat === state.actor)!
-  if (state.idle && state.idle.remainingMs > 0 && player.id !== viewerId) return { state, event: null }
   return applyAction(state, player.id, { type: legalActions(state, player.id)?.check ? "check" : "fold" }, now, true)
 }
