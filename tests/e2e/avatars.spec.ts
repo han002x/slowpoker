@@ -42,13 +42,26 @@ test("preset profile avatars filter by category, persist across reload, and rend
   await expect(headerAvatar).toHaveAttribute("data-avatar", "slowpoke")
   await expect(page.locator(".avatar-selection-badge")).toContainText("Slowpoke")
 
-  // Ensure the profile sidebar panels never overlap the site footer on desktop.
-  await page.setViewportSize({ width: 1280, height: 820 })
-  const [gridBox, footerBox] = await Promise.all([
-    page.locator(".profile-grid").boundingBox(),
-    page.locator(".site-footer").boundingBox(),
+  // Verify responsive Profile layout across desktop, short laptop, tablet, and mobile viewports.
+  for (const [width, height] of [[1280, 800], [1280, 680], [768, 1024], [375, 812]] as const) {
+    await page.setViewportSize({ width, height })
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+    expect(overflow).toBeLessThanOrEqual(1)
+    const [layoutBox, idBox, footerBox] = await Promise.all([
+      page.locator(".profile-layout").boundingBox(),
+      page.locator(".profile-id-panel").boundingBox(),
+      page.locator(".site-footer").boundingBox(),
+    ])
+    expect(idBox!.height).toBeGreaterThan(100)
+    expect(layoutBox!.y + layoutBox!.height).toBeLessThanOrEqual(footerBox!.y + 1)
+  }
+  // On mobile, Save profile sits below the avatar picker and all 5 category tabs fit cleanly.
+  const [pickerBox, saveBox] = await Promise.all([
+    page.locator(".avatar-picker").boundingBox(),
+    page.getByRole("button", { name: "Save profile" }).boundingBox(),
   ])
-  expect(gridBox!.y + gridBox!.height).toBeLessThanOrEqual(footerBox!.y + 1)
+  expect(saveBox!.y).toBeGreaterThanOrEqual(pickerBox!.y + pickerBox!.height - 1)
+  await page.setViewportSize({ width: 1280, height: 800 })
 
   // Verify the saved preset avatar renders in a created room's player list.
   await page.getByRole("link", { name: "Lobby" }).click()
