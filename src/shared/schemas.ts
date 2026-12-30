@@ -1,6 +1,7 @@
 import { z } from "zod"
+import { avatars } from "./avatars"
 
-export const avatars = ["jade", "indigo", "gold", "rose", "sky", "plum"] as const
+export { avatars }
 export const idSchema = z.uuid()
 const publicPlayerIdSchema = z.string().toUpperCase().regex(/^[0-9A-F]{8}$/)
 export const recoverySchema = z.object({
