@@ -19,7 +19,6 @@ export const roomSettingsSchema = z.object({
   bigBlind: z.number().int().min(2),
   blindMode: z.enum(["fixed", "hands", "minutes"]).default("fixed"),
   blindInterval: z.number().int().min(1).max(10_000).default(10),
-  idleMode: z.boolean().default(false),
   handTimeSeconds: z.number().int().min(1).max(maxHandTimeSeconds).nullable().default(null),
 }).refine(({ smallBlind, bigBlind, startingChips }) => smallBlind < bigBlind && bigBlind <= startingChips,
   "Use a small blind below the big blind, and a big blind within the starting stack")

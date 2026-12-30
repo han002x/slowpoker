@@ -66,7 +66,7 @@ export function Controls({
   playerId?: string
   busy: boolean
   runout: RunoutPresentation
-  decisionTimeMs: number
+  decisionTimeMs: number | null
   onAction: (action: PlayerAction) => void
 }) {
   const { legal, deadline, serverTime, phase } = game
@@ -99,10 +99,10 @@ export function Controls({
   const remainingMs = useRemaining(deadline, serverTime)
   const clock = runout.active
     ? <span className="runout-street-chip">{runout.stageLabel ?? "Run-out"}</span>
-    : game.pausedMs !== null
-      ? <span className="paused-clock" role="status"><Clock3 size={14} /> Paused · {Math.ceil(game.pausedMs / 1000)}s left</span>
+    : game.clockPaused
+      ? <span className="paused-clock" role="status"><Clock3 size={14} /> Blind clock paused</span>
       : deadline !== null && <Countdown remainingMs={remainingMs}
-        durationMs={phase === "showdown" ? showdownMs : decisionTimeMs} decision={phase !== "showdown"} />
+        durationMs={phase === "showdown" ? showdownMs : (decisionTimeMs ?? showdownMs)} decision={phase !== "showdown"} />
 
   // At the maximum, send an all-in so the history records the decision correctly.
   const bounds = legal?.raise
@@ -229,8 +229,8 @@ export function Controls({
           <span className="thinking-dots" aria-hidden="true">
             <i /><i /><i />
           </span>
-          <p className="muted">{game.pausedMs !== null
-            ? "Play resumes when this player returns to the table."
+          <p className="muted">{game.clockPaused
+            ? "Blind clock paused until this player returns."
             : "Wait for the next action."}</p>
         </div>
       )}

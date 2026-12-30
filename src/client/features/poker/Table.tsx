@@ -124,7 +124,7 @@ export const Table = memo(function Table({
   playerId: string
   online: string[]
   runout: RunoutPresentation
-  decisionTimeMs: number
+  decisionTimeMs: number | null
 }) {
   const [soundEnabled, toggleSound] = useSoundEnabled()
   const seats = game?.players ?? members
@@ -357,7 +357,7 @@ export const Table = memo(function Table({
               ) : null}
 
               <div className="seat-badge">
-                {active && game?.deadline !== null && game?.deadline !== undefined && (
+                {active && game?.deadline !== null && game?.deadline !== undefined && decisionTimeMs !== null && (
                   <SeatTimerRing
                     key={`${game.version}:${game.deadline}`}
                     deadline={game.deadline}
