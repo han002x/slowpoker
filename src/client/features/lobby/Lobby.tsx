@@ -1,11 +1,13 @@
 import { ArrowRight, CirclePlus, Coins, KeyRound, Layers, LockKeyhole, UsersRound } from "lucide-react"
 import { useEffect, useState } from "react"
 import type { FormEvent } from "react"
-import { roomCodeSchema, roomSettingsSchema } from "../../../shared/schemas"
+import { turnMs } from "../../../game/clocks"
+import { maxHandTimeSeconds, roomCodeSchema, roomSettingsSchema } from "../../../shared/schemas"
 import type { RoomSummary, RoomView } from "../../../shared/contracts"
 import { Button, Dialog, ErrorText, Input } from "../../components/ui"
 import { api, formatError } from "../../lib/api"
 import { navigate } from "../../lib/navigation"
+import { PlayerId } from "./PlayerId"
 
 const tableStatus: Record<RoomSummary["status"], string> = {
   waiting: "Waiting to start",
@@ -13,7 +15,7 @@ const tableStatus: Record<RoomSummary["status"], string> = {
   completed: "Completed",
 }
 
-export default function Lobby({ invite }: { invite?: string }) {
+export default function Lobby({ publicId, invite }: { publicId: string; invite?: string }) {
   const [create, setCreate] = useState(false)
   const [tournament, setTournament] = useState(false)
   const [code, setCode] = useState(invite ?? "")
@@ -51,6 +53,7 @@ export default function Lobby({ invite }: { invite?: string }) {
     setPending("create")
     setError("")
     const form = new FormData(event.currentTarget)
+    const handTime = form.get("handTimeSeconds")
     const parsed = roomSettingsSchema.safeParse({
       name: form.get("name"),
       capacity: Number(form.get("capacity")),
@@ -60,6 +63,7 @@ export default function Lobby({ invite }: { invite?: string }) {
       blindMode: tournament ? form.get("blindMode") : "fixed",
       blindInterval: tournament ? Number(form.get("blindInterval")) : undefined,
       idleMode: form.has("idleMode"),
+      handTimeSeconds: handTime ? Number(handTime) : null,
     })
     if (!parsed.success) {
       setError(parsed.error.issues[0].message)
@@ -128,7 +132,7 @@ export default function Lobby({ invite }: { invite?: string }) {
         <span className="eyebrow"><span aria-hidden="true">♠</span> No-limit poker</span>
         <h1>Texas Hold’em<br /><em>with friends.</em></h1>
         <div className="hero-details">
-          <span><UsersRound size={15} /> 2–8 players</span>
+          <span><UsersRound size={15} /> 2–9 players</span>
           <span><LockKeyhole size={15} /> Invite only</span>
           <span><Coins size={15} /> Virtual chips</span>
         </div>
@@ -145,6 +149,10 @@ export default function Lobby({ invite }: { invite?: string }) {
         </div>
       </div>
     </section>
+    <section className="surface lobby-player" aria-labelledby="player-id-heading">
+      <h2 id="player-id-heading" className="eyebrow">Your player ID</h2>
+      <PlayerId publicId={publicId} hint="Save your ID with a private recovery code to restore your game history." />
+    </section>
     <div className={`lobby-actions${invite ? " has-invite" : ""}`}>
       {invite ? <>{joinPanel}{createPanel}{tablePanel}</>
         : resume ? <>{tablePanel}{joinPanel}{createPanel}</>
@@ -156,7 +164,7 @@ export default function Lobby({ invite }: { invite?: string }) {
         <label>Room name<Input name="name" placeholder="Friday night poker" maxLength={40} required /></label>
         <div className="field-row">
           <label>Seats<select name="capacity" defaultValue="6">
-            {[2, 3, 4, 5, 6, 7, 8].map((seats) => <option key={seats} value={seats}>{seats} players</option>)}
+            {[2, 3, 4, 5, 6, 7, 8, 9].map((seats) => <option key={seats} value={seats}>{seats} players</option>)}
           </select></label>
           <label>Starting chips<Input name="chips" type="number" min="20" max="100000" defaultValue={1000} required /></label>
         </div>
@@ -180,6 +188,15 @@ export default function Lobby({ invite }: { invite?: string }) {
           </div>
           <p className="muted mode-note">New blinds take effect on the next deal.</p>
         </div>}
+        <div>
+          <label>Player time per hand (seconds)
+            <Input name="handTimeSeconds" type="number" min={1} max={maxHandTimeSeconds}
+              aria-describedby="hand-time-note" />
+          </label>
+          <p id="hand-time-note" className="mode-note">
+            Each player’s clock runs on their turns and resets each hand. Leave blank for {turnMs / 1000} seconds per turn.
+          </p>
+        </div>
         <label className="idle-option">
           <input type="checkbox" name="idleMode" />
           <span>Idle mode<small>Pause the clocks when the player whose turn it is leaves the table or switches tabs.</small></span>

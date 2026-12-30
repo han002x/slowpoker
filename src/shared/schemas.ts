@@ -3,18 +3,24 @@ import { z } from "zod"
 export const avatars = ["jade", "indigo", "gold", "rose", "sky", "plum"] as const
 export const idSchema = z.uuid()
 const publicPlayerIdSchema = z.string().toUpperCase().regex(/^[0-9A-F]{8}$/)
+export const recoverySchema = z.object({
+  code: z.string().trim().regex(/^[0-9A-Fa-f]{8}-[A-Za-z0-9_-]{32}$/,
+    "Paste the full private recovery code from Save ID. The public ID alone cannot restore a profile."),
+})
 export const playerReferenceSchema = z.string().trim().pipe(z.union([idSchema, publicPlayerIdSchema]))
 export const versionSchema = z.number().int().nonnegative()
 export const roomCodeSchema = z.string().trim().toUpperCase().regex(/^[0-9A-F]{8}$/, "Enter an eight-character room code")
+export const maxHandTimeSeconds = 600
 export const roomSettingsSchema = z.object({
   name: z.string().trim().min(1).max(40),
-  capacity: z.number().int().min(2).max(8),
+  capacity: z.number().int().min(2).max(9),
   startingChips: z.number().int().min(20).max(100_000),
   smallBlind: z.number().int().min(1),
   bigBlind: z.number().int().min(2),
   blindMode: z.enum(["fixed", "hands", "minutes"]).default("fixed"),
   blindInterval: z.number().int().min(1).max(10_000).default(10),
   idleMode: z.boolean().default(false),
+  handTimeSeconds: z.number().int().min(1).max(maxHandTimeSeconds).nullable().default(null),
 }).refine(({ smallBlind, bigBlind, startingChips }) => smallBlind < bigBlind && bigBlind <= startingChips,
   "Use a small blind below the big blind, and a big blind within the starting stack")
 
@@ -27,7 +33,7 @@ export const actionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("fold") }),
   z.object({ type: z.literal("check") }),
   z.object({ type: z.literal("call") }),
-  z.object({ type: z.literal("raise"), amount: z.number().int().positive().max(800_000) }),
+  z.object({ type: z.literal("raise"), amount: z.number().int().positive().max(900_000) }),
   z.object({ type: z.literal("all_in") }),
 ])
 export const actionRequestSchema = z.object({ id: idSchema, version: versionSchema, action: actionSchema })

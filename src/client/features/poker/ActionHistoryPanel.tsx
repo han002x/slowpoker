@@ -16,6 +16,16 @@ function actionLabel({ action, chips: paid }: GameEvent) {
   }
 }
 
+function groupByHand(actions: ActionHistory["actions"]) {
+  const groups: { hand: number; actions: ActionHistory["actions"] }[] = []
+  for (const entry of actions) {
+    const latest = groups.at(-1)
+    if (latest?.hand === entry.hand) latest.actions.push(entry)
+    else groups.push({ hand: entry.hand, actions: [entry] })
+  }
+  return groups
+}
+
 export function ActionHistoryPanel({ game }: { game: GameView }) {
   const [pages, setPages] = useState<ActionHistory[]>([])
   const [pending, setPending] = useState(false)
@@ -46,13 +56,18 @@ export function ActionHistoryPanel({ game }: { game: GameView }) {
 
   return <section className="surface content-panel history-panel" aria-label="Action history">
     <h2><History size={17} /> Action history</h2>
-    {page.actions.length ? <ol key={pages.length} tabIndex={0} aria-label="Recorded actions">
-      {page.actions.map((entry) => <li key={entry.version}>
-        <span><strong>{game.players.find((player) => player.id === entry.playerId)?.name}</strong>
-          <small>Hand {entry.hand} · {entry.phase}</small></span>
-        <span>{actionLabel(entry)}{entry.automatic && <small>Timed out</small>}</span>
-      </li>)}
-    </ol> : <p className="muted">Actions will appear as players take their turns.</p>}
+    {page.actions.length ? <div className="history-actions" key={pages.length} tabIndex={0} role="group" aria-label="Recorded actions">
+      {groupByHand(page.actions).map(({ hand, actions }) => <div key={hand}>
+        <h3 id={`history-hand-${hand}`}>Hand {hand}</h3>
+        <ol aria-labelledby={`history-hand-${hand}`}>
+          {actions.map((entry) => <li key={entry.version}>
+            <span><strong>{game.players.find((player) => player.id === entry.playerId)?.name}</strong>
+              <small>{entry.phase}</small></span>
+            <span>{actionLabel(entry)}{entry.automatic && <small>Timed out</small>}</span>
+          </li>)}
+        </ol>
+      </div>)}
+    </div> : <p className="muted">Actions will appear as players take their turns.</p>}
     <ErrorText>{error}</ErrorText>
     {(pages.length > 0 || page.hasOlder) && <div className="history-nav">
       {pages.length > 0 && <Button variant="ghost" disabled={pending} onClick={() => navigate([])}>Latest</Button>}

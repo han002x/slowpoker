@@ -21,5 +21,6 @@ export async function body<T>(context: Context, schema: ZodType<T>) {
 
 export interface Dependencies {
   db: Database
+  cronSecret?: string
   now?: () => number
 }

@@ -9,7 +9,18 @@ export { turnMs }
 export const showdownMs = 7_000
 export class InvalidAction extends Error {}
 
-function finish(state: GameState, now: number) {
+const runoutDurations: Record<Street, number> = {
+  preflop: 5_600,
+  flop: 3_900,
+  turn: 2_600,
+  river: 0,
+}
+
+export function runoutDurationMs(from: Street): number {
+  return runoutDurations[from]
+}
+
+function finish(state: GameState, now: number, runoutFrom?: Street) {
   const { awards, refunds, showdown } = settlePots(state.players.filter((player) => player.cards.length), state.board, state.dealer)
   for (const player of state.players) {
     player.stack += (awards.find((award) => award.playerId === player.id)?.chips ?? 0)
@@ -27,9 +38,11 @@ function finish(state: GameState, now: number) {
       stack: player.stack,
     })),
   }
+  const durationMs = showdown && runoutFrom ? runoutDurationMs(runoutFrom) : 0
+  state.runout = durationMs > 0 && runoutFrom ? { from: runoutFrom, startedAt: now, durationMs } : null
   state.phase = state.players.filter((player) => player.stack > 0).length < 2 ? "completed" : "showdown"
   state.actor = null
-  state.deadline = state.phase === "showdown" ? now + showdownMs : null
+  state.deadline = state.phase === "showdown" ? now + durationMs + showdownMs : null
 }
 
 const nextStreet = { preflop: "flop", flop: "turn", turn: "river" } as const
@@ -39,16 +52,22 @@ function advance(state: GameState, after: number, now: number) {
     finish(state, now)
     return
   }
+  const startPhase = state.phase
+  const startBoardLength = state.board.length
   while (state.phase !== "showdown" && state.phase !== "completed") {
     const next = clockwise(state.players, after).find((player) => needsAction(state, player))
     if (next) {
+      const remainingMs = next.handTimeLeftMs ?? turnMs
       state.actor = next.seat
-      state.deadline = state.idle ? null : now + turnMs
-      if (state.idle) state.idle = { seenAt: now, remainingMs: turnMs }
+      state.deadline = state.idle && remainingMs > 0 ? null : now + remainingMs
+      if (state.idle) state.idle = { seenAt: now, remainingMs }
       return
     }
     if (state.phase === "river") {
-      finish(state, now)
+      const runoutFrom = state.board.length > startBoardLength && startPhase !== "river" && startPhase !== "showdown" && startPhase !== "completed"
+        ? startPhase
+        : undefined
+      finish(state, now, runoutFrom)
       return
     }
     state.phase = nextStreet[state.phase]
@@ -73,18 +92,20 @@ export function deal(
     throw new Error("The next hand is not ready to deal")
   }
   const blinds = blindsForDeal(seats, rules, now, previous)
+  const handTimeSeconds = rules.handTimeSeconds ?? undefined
   const players: HandPlayer[] = seats.map(({ id, seat, stack }) => ({
     id, seat, stack, cards: [], folded: stack === 0, committed: 0, streetChips: 0, actedAt: null,
+    handTimeLeftMs: handTimeSeconds === undefined ? undefined : handTimeSeconds * 1000,
   }))
   const active = players.filter((player) => player.stack > 0)
-  if (active.length < 2 || seats.length > 8 || new Set(seats.map((player) => player.id)).size !== seats.length
+  if (active.length < 2 || seats.length > 9 || new Set(seats.map((player) => player.id)).size !== seats.length
     || new Set(seats.map((player) => player.seat)).size !== seats.length
-    || seats.some(({ seat, stack }) => !Number.isSafeInteger(stack) || stack < 0 || !Number.isInteger(seat) || seat < 0 || seat > 7)
+    || seats.some(({ seat, stack }) => !Number.isSafeInteger(stack) || stack < 0 || !Number.isInteger(seat) || seat < 0 || seat > 8)
     || !Number.isSafeInteger(blinds.smallBlind) || !Number.isSafeInteger(blinds.bigBlind)
     || blinds.smallBlind < 1 || blinds.bigBlind <= blinds.smallBlind) {
     throw new Error("Invalid table setup")
   }
-  let dealer = clockwise(active, previous?.dealer ?? 7)[0]
+  let dealer = clockwise(active, previous?.dealer ?? 8)[0]
   if (active.length === 2 && previous) {
     const nextBigBlind = clockwise(active, previous.bigBlindSeat)[0]
     dealer = active.find((player) => player !== nextBigBlind)!
@@ -99,6 +120,7 @@ export function deal(
   commit(small, blinds.smallBlind)
   commit(big, blinds.bigBlind)
   const state: GameState = {
+    handTimeSeconds,
     idle: previous?.idle || rules.idleMode ? { seenAt: now, remainingMs: turnMs } : undefined,
     ...blinds, players, dealer: dealer.seat, smallBlindSeat: small.seat, bigBlindSeat: big.seat,
     phase: "preflop", hand: (previous?.hand ?? 0) + 1, board: [], deck,
@@ -128,6 +150,9 @@ function applyAction(
     commit(player, action.amount - player.streetChips)
   } else if (action.type === "all_in" && legal.allIn) commit(player, player.stack)
   else throw new InvalidAction("Action is not available")
+  if (player.handTimeLeftMs !== undefined && state.deadline !== null) {
+    player.handTimeLeftMs = Math.min(player.handTimeLeftMs, Math.max(0, state.deadline - now))
+  }
   const increase = player.streetChips - state.bet
   if (increase > 0) {
     if (increase >= state.minRaise) state.minRaise = increase
@@ -151,6 +176,6 @@ export function tick(original: GameState, now: number, random: RandomIndex, view
     return { state: syncTurn(next, now, viewerId), event: null }
   }
   const player = state.players.find((candidate) => candidate.seat === state.actor)!
-  if (state.idle && player.id !== viewerId) return { state, event: null }
+  if (state.idle && state.idle.remainingMs > 0 && player.id !== viewerId) return { state, event: null }
   return applyAction(state, player.id, { type: legalActions(state, player.id)?.check ? "check" : "fold" }, now, true)
 }
