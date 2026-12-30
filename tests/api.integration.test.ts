@@ -2,6 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test"
 import { sql } from "drizzle-orm"
 import { createApp } from "../src/server/app"
 import { showdownMs, turnMs } from "../src/game/engine"
+import type { PlayerAction } from "../src/game/types"
 import type { ActionHistory, GameView, PlayerStats, Profile, RoomSummary, RoomSync, RoomView, Standing } from "../src/shared/contracts"
 import { testDatabase } from "./support/database"
 
@@ -73,6 +74,7 @@ test("private room, concurrent actions, idempotency, deadlines, snapshots, and r
   expect((await request("/profile", "invalid")).status).toBe(401)
   expect((await request("/rooms", host, { ...settings, smallBlind: 11 })).status).toBe(400)
   const room = await json<RoomView>(await request("/rooms", host, settings), 201)
+  expect(room.handTimeSeconds).toBeNull()
   const otherRoom = await json<RoomView>(await request("/rooms", host, { ...settings, name: "Another room" }), 201)
   const listRooms = async (player: string) => json<{ rooms: RoomSummary[] }>(await request("/rooms", player))
   expect((await listRooms(host)).rooms).toEqual([
@@ -100,6 +102,7 @@ test("private room, concurrent actions, idempotency, deadlines, snapshots, and r
   const path = `/games/${gameId}`
   const view = async (player: string) => json<GameView>(await request(path, player))
   const [firstHost, firstGuest] = await Promise.all([view(host), view(guest)])
+  expect(firstHost.deadline).toBe(now + turnMs)
   expect(firstHost.players[0].cards.length).toBe(2)
   expect(firstHost.players[1].cards).toEqual([])
   expect(firstGuest.players[0].cards).toEqual([])
@@ -161,6 +164,44 @@ test("private room, concurrent actions, idempotency, deadlines, snapshots, and r
   expect(updated.online).toEqual([host])
   expect(updated.version).toBe(reads[0].version)
   expect(JSON.stringify(updated)).not.toMatch(/"cards"|"deck"|"snapshot"/)
+})
+
+test("room hand clocks persist across turns and refill on the next deal", async () => {
+  const [owner, opponent] = await Promise.all([createPlayer(), createPlayer()])
+  for (const handTimeSeconds of [0, 1.5, 601]) {
+    expect((await request("/rooms", owner, { ...settings, handTimeSeconds })).status).toBe(400)
+  }
+  const room = await json<RoomView>(await request("/rooms", owner, { ...settings, handTimeSeconds: 10 }), 201)
+  expect(room.handTimeSeconds).toBe(10)
+  const joined = await json<RoomView>(await request("/rooms/join", opponent, { code: room.code }))
+  expect(joined.handTimeSeconds).toBe(10)
+  const { gameId } = await json<{ gameId: string }>(await request(`/rooms/${room.id}/start`, owner, {}), 201)
+  const path = `/games/${gameId}`
+  const view = async () => json<GameView>(await request(path, owner))
+  const submit = async (player: string, version: number, action: PlayerAction) =>
+    json<GameView>(await request(`${path}/actions`, player, { id: crypto.randomUUID(), version, action }))
+
+  const first = await view()
+  expect(first.deadline).toBe(now + 10_000)
+  now += 2_000
+  const called = await submit(owner, first.version, { type: "call" })
+  expect(called.deadline).toBe(now + 10_000)
+  now += 3_000
+  const flop = await submit(opponent, called.version, { type: "check" })
+  expect(flop).toMatchObject({ phase: "flop", actor: 1, deadline: now + 7_000 })
+
+  now += 7_000
+  const timedOut = await view()
+  expect(timedOut.deadline).toBe(now + 8_000)
+  expect(timedOut.actions[0]).toMatchObject({ automatic: true, playerId: opponent, action: { type: "check" } })
+  const raised = await submit(owner, timedOut.version, { type: "raise", amount: 10 })
+  expect(raised.deadline).toBe(now)
+  const result = await view()
+  expect(result).toMatchObject({ phase: "showdown", deadline: now + showdownMs })
+  expect(result.actions[0]).toMatchObject({ automatic: true, playerId: opponent, action: { type: "fold" } })
+
+  now += showdownMs
+  expect(await view()).toMatchObject({ hand: 2, actor: 1, deadline: now + 10_000 })
 })
 
 test("rate limits room-code attempts even when the code does not exist", async () => {

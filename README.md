@@ -10,7 +10,9 @@ Use the palette button in the header or at the table to switch between **Clubhou
 
 Choose **Fixed blinds** or **Tournament** when creating the room. In a tournament, both blinds double after the selected number of completed hands or minutes. With a two-hand interval, hands 1 and 2 use the starting blinds and hand 3 uses double. Timed levels take effect at the next deal, even if several intervals passed. Each new game starts at level 1.
 
-**Idle mode** works with either format. An acting player has 45 seconds while the table is open and visible. If they leave, disconnect, or switch tabs, the server pauses their decision and any timed blind level after 10 seconds without contact. The clocks resume from the last confirmed time when the same player returns. A player who never returns can hold the game indefinitely. Without idle mode, turns expire even while players are away.
+**Player time per hand** gives each player their own time budget, from 1 to 600 seconds. Time is spent only on their turns, and the budget refills with each new hand. Leave the field blank to give players 45 seconds on every turn. When a player runs out of time, the game checks if possible and folds otherwise.
+
+**Idle mode** works with either format. If the acting player leaves, disconnects, or switches tabs, the server pauses their decision and any timed blind level after 10 seconds without contact. The clocks resume from the last confirmed time when the same player returns. A player who never returns can hold the game indefinitely while they have decision time left. Without idle mode, turns expire even while players are away.
 
 **Action history** groups decisions by hand, with the newest hand and most recent actions first. Each entry shows the betting round, player, action, and any timeout. Calls and all-ins show chips added on that action. Raises show the total raised to. Use **Older** to browse earlier decisions in the game and **Latest** to return to live updates.
 
@@ -62,4 +64,4 @@ bun run build
 
 The tests apply the application migrations to the disposable database. Playwright starts Vite and the Hono API against that database. To exercise an already-running app instead, run `E2E_BASE_URL=http://localhost:5173 bun run test:e2e`. That run creates player IDs and rooms on the specified deployment.
 
-Hands resume from the database after refresh. Expired turns check when available and otherwise fold. While a room is open, clients request a deadline check when the countdown ends. The next authenticated game request deals the next hand after showdown. In idle mode, only a request from the acting player can confirm a decision timeout.
+Hands resume from the database after refresh. Expired turns check when available and otherwise fold. While a room is open, clients request a deadline check when the countdown ends. The next authenticated game request deals the next hand after showdown. In idle mode, only a request from the acting player can confirm that their clock has run down. Once their hand budget reaches zero, their remaining decisions time out as they come up.
