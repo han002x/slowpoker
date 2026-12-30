@@ -3,7 +3,7 @@ import { bodyLimit } from "hono/body-limit"
 import { HTTPException } from "hono/http-exception"
 import { cleanupIdle } from "./cleanup"
 import type { ApiEnvironment, Dependencies } from "./http"
-import { requirePlayer, startSession } from "./middleware/auth"
+import { createRecoveryCode, limit, requirePlayer, restorePlayer, startSession } from "./middleware/auth"
 import { gameRoutes } from "./routes/games"
 import { playerRoutes } from "./routes/players"
 import { roomRoutes } from "./routes/rooms"
@@ -33,6 +33,10 @@ export function createApp(dependencies: Dependencies) {
   })
   app.post("/session", (context) => startSession(context, dependencies.db))
   app.use("*", requirePlayer(dependencies.db))
+  app.post("/session/recovery-code", limit(dependencies.db, "recovery-code", 5),
+    (context) => createRecoveryCode(context, dependencies.db))
+  app.post("/session/restore", limit(dependencies.db, "restore", 10),
+    (context) => restorePlayer(context, dependencies.db))
   app.route("/rooms", roomRoutes(dependencies))
   app.route("/games", gameRoutes(dependencies))
   app.route("/", playerRoutes(dependencies))

@@ -376,3 +376,45 @@ test("all-in run-out exposes runout timing metadata and extends the showdown dea
     expect(settled.deadline).toBeNull()
   }
 })
+
+test("replacing a player requires a current private code and rotates only the requesting session", async () => {
+  const [source, destination] = await Promise.all([createPlayer(), createPlayer()])
+  const issue = async (player: string) => (await json<{ code: string }>(await request("/session/recovery-code", player, {}))).code
+  const restore = (code: string) => request("/session/restore", destination, { code })
+  const original = await json<Profile>(await request("/profile", source))
+  const other = await json<Profile>(await request("/profile", destination))
+  const previousCode = await issue(source)
+  const code = await issue(source)
+  const otherCode = await issue(destination)
+  expect(code.startsWith(`${original.publicId}-`)).toBe(true)
+  const { rows: [stored] } = await database.db.execute<{ recovery_hash: string }>(
+    sql`select recovery_hash from profiles where id = ${source}`,
+  )
+  expect(stored.recovery_hash).toMatch(/^[a-f0-9]{64}$/)
+  expect(stored.recovery_hash).not.toBe(code.slice(9))
+  expect(await json(await request("/profile", source))).toEqual(original)
+  expect(original).not.toHaveProperty("recoveryHash")
+
+  expect((await request("/session/recovery-code", "unknown", {})).status).toBe(401)
+  expect((await request("/session/restore", "unknown", { code })).status).toBe(401)
+  expect((await restore(original.publicId)).status).toBe(400)
+  expect((await restore(previousCode)).status).toBe(400)
+  expect((await restore(other.publicId + code.slice(8))).status).toBe(400)
+  expect((await restore(otherCode)).status).toBe(409)
+  expect(await json(await request("/profile", destination))).toEqual(other)
+
+  const response = await restore(`  ${original.publicId.toLowerCase()}${code.slice(8)}  `)
+  await json(response)
+  const cookie = response.headers.get("Set-Cookie")!
+  expect(cookie).toContain("HttpOnly")
+  expect(cookie).toContain("SameSite=Strict")
+  expect((await request("/profile", destination)).status).toBe(401)
+  expect(await json(await request("/profile", source))).toEqual(original)
+  cookies.set(destination, cookie.split(";")[0])
+  expect(await json(await request("/profile", destination))).toEqual(original)
+
+  const back = await restore(otherCode)
+  await json(back)
+  cookies.set(destination, back.headers.get("Set-Cookie")!.split(";")[0])
+  expect(await json(await request("/profile", destination))).toEqual(other)
+})

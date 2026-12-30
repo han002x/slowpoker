@@ -10,6 +10,7 @@ export const profiles = pgTable("profiles", {
   archivedHands: bigint("archived_hands", { mode: "number" }).notNull().default(0),
   archivedWins: bigint("archived_wins", { mode: "number" }).notNull().default(0),
   archivedNet: bigint("archived_net", { mode: "number" }).notNull().default(0),
+  recoveryHash: text("recovery_hash"),
   publicId: text("public_id").notNull().unique().default(sql`upper(left(gen_random_uuid()::text, 8))`),
   name: text().notNull(),
   avatar: text().$type<ProfileInput["avatar"]>().notNull().default("jade"),

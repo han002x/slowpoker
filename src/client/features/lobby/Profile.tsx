@@ -63,7 +63,7 @@ export default function Profile({ profile, onProfile }: {
           </form>
         </section>
         <section className="surface content-panel"><h2>Your player ID</h2>
-          <p className="muted">This browser remembers the player ID that tracks your tables and scores. Clearing site data or using a different browser starts a new player.</p>
+          <p className="muted">Use Save ID to get a private recovery code. The public ID alone can’t restore your profile.</p>
           <PlayerId publicId={playerId} />
         </section>
       </div>

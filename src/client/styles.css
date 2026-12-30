@@ -215,7 +215,7 @@ label > .input, label > select { margin-top: 7px; }
 
 .lobby-player {
   display: grid;
-  grid-template-columns: auto 218px 1fr;
+  grid-template-columns: auto 218px 1fr auto;
   align-items: center;
   gap: 14px;
   padding: 9px 20px;
@@ -297,6 +297,10 @@ fieldset { margin: 0; padding: 0; border: 0; }
 .player-id-row { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
 .player-id-row .input { font-family: ui-monospace, monospace; letter-spacing: .08em; }
 .player-id-status:empty { margin: 0; }
+.player-id-actions { display: flex; gap: 6px; }
+.player-id-actions .button { padding-inline: 12px; }
+.profile-grid .player-id-actions { margin-top: 8px; }
+.recovery-form p { font-size: .88rem; }
 .results-panel { margin-top: 14px; }
 .stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-top: 14px; }
 .stat-grid > div { display: grid; gap: 2px; }
@@ -2164,8 +2168,9 @@ td small { display: block; color: var(--muted); font-size: .72rem; }
   .card-small { width: clamp(21px, 4.2vw, 30px); }
 }
 
-@media (max-width: 700px) {
-  .lobby-player { grid-template-columns: 1fr; padding: 16px; gap: 8px; margin-top: 13px; }
+@media (max-width: 860px) {
+  .lobby-player { grid-template-columns: 1fr; padding: 14px 16px; gap: 8px; margin-top: 13px; }
+  .lobby-player .player-id-actions .button { flex: 1; }
 }
 
 @media (max-width: 530px) {

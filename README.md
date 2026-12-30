@@ -2,7 +2,15 @@
 
 Invite-only, no-limit Texas Hold’em for 2–8 players. Each room has its own starting stack and blinds. Chips are virtual. Verified hands count toward room and all-time standings.
 
-Open Slowpoker to get an eight-character player ID automatically. Copy and save your ID from the lobby or Profile for reference. Profile also shows your scores. Revisit rooms from **My tables** in the lobby. A browser cookie restores the same player across visits. Using a different browser profile or clearing site data starts a new player. The public ID alone cannot restore a session.
+Open Slowpoker to get an eight-character public player ID. A browser cookie restores your player across visits. Revisit rooms from **My tables** in the lobby and see your scores on **Profile**.
+
+### Save or replace your player ID
+
+1. In the lobby or Profile, choose **Save ID** and then **Create recovery code**. Copy the full code to a private place. Anyone with this code can play as you. You can reuse it until you generate a replacement or the profile expires.
+2. In another browser, choose **Replace ID**, paste the full code and confirm. Your profile, remaining tables, game history and all-time scores follow you. The change applies to all tabs in that browser. Other devices stay signed in.
+3. To switch back later, save the current profile’s code before replacing it. Each profile keeps its own history.
+
+**Copy** beside the public ID copies only the eight characters. If that’s all you saved, open the original browser while it still has your session and use **Save ID**. A public ID alone cannot recover a profile or bring back expired room history.
 
 Use the palette button in the header or at the table to switch between **Clubhouse** (green and brass, the default) and **After Hours** (navy and cyan). The browser remembers your theme across tabs and visits. Other players keep their own themes.
 
