@@ -13,7 +13,7 @@ export const roomCodeSchema = z.string().trim().toUpperCase().regex(/^[0-9A-F]{8
 export const maxHandTimeSeconds = 600
 export const roomSettingsSchema = z.object({
   name: z.string().trim().min(1).max(40),
-  capacity: z.number().int().min(2).max(8),
+  capacity: z.number().int().min(2).max(9),
   startingChips: z.number().int().min(20).max(100_000),
   smallBlind: z.number().int().min(1),
   bigBlind: z.number().int().min(2),
@@ -33,7 +33,7 @@ export const actionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("fold") }),
   z.object({ type: z.literal("check") }),
   z.object({ type: z.literal("call") }),
-  z.object({ type: z.literal("raise"), amount: z.number().int().positive().max(800_000) }),
+  z.object({ type: z.literal("raise"), amount: z.number().int().positive().max(900_000) }),
   z.object({ type: z.literal("all_in") }),
 ])
 export const actionRequestSchema = z.object({ id: idSchema, version: versionSchema, action: actionSchema })

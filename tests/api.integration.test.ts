@@ -3,7 +3,8 @@ import { sql } from "drizzle-orm"
 import { createApp } from "../src/server/app"
 import { runoutDurationMs, showdownMs, turnMs } from "../src/game/engine"
 import type { PlayerAction } from "../src/game/types"
-import type { ActionHistory, GameView, PlayerStats, Profile, RoomSummary, RoomSync, RoomView, Standing } from "../src/shared/contracts"
+import { calculateTournamentRating, gameScoreDelta } from "../src/game/rating"
+import type { ActionHistory, GameView, PlayerStats, Profile, RoomSummary, RoomSync, RoomView, Standing, TournamentStanding } from "../src/shared/contracts"
 import { testDatabase } from "./support/database"
 
 let database: Awaited<ReturnType<typeof testDatabase>>
@@ -417,4 +418,115 @@ test("replacing a player requires a current private code and rotates only the re
   await json(back)
   cookies.set(destination, back.headers.get("Set-Cookie")!.split(";")[0])
   expect(await json(await request("/profile", destination))).toEqual(other)
+})
+
+test("tournament leaderboards score completed tournament games, ignore fixed rooms, support 9 seats, and archive on cleanup", async () => {
+  const players = await Promise.all(Array.from({ length: 10 }, () => createPlayer()))
+  const [owner, ...others] = players
+
+  // 1) 9-player room capacity works and rejects a 10th seat.
+  const nineRoom = await json<RoomView>(await request("/rooms", owner, {
+    name: "Nine-max table", capacity: 9, startingChips: 20, smallBlind: 5, bigBlind: 10,
+    blindMode: "hands", blindInterval: 2,
+  }), 201)
+  expect(nineRoom.capacity).toBe(9)
+  for (const player of others.slice(0, 8)) {
+    await json<RoomView>(await request("/rooms/join", player, { code: nineRoom.code }))
+  }
+  expect((await request("/rooms/join", others[8], { code: nineRoom.code })).status).toBe(409)
+
+  // 2) Fixed-blinds completed games must NOT appear on tournament leaderboards.
+  const fixedRoom = await json<RoomView>(await request("/rooms", owner, {
+    name: "Fixed cash", capacity: 2, startingChips: 20, smallBlind: 10, bigBlind: 20, blindMode: "fixed",
+  }), 201)
+  await json<RoomView>(await request("/rooms/join", others[0], { code: fixedRoom.code }))
+  const { gameId: fixedGameId } = await json<{ gameId: string }>(await request(`/rooms/${fixedRoom.id}/start`, owner, {}), 201)
+  let fixedView = await json<GameView>(await request(`/games/${fixedGameId}`, owner))
+  while (fixedView.phase !== "completed") {
+    if (fixedView.phase === "showdown") {
+      now += (fixedView.runout?.durationMs ?? 0) + showdownMs
+      fixedView = await json<GameView>(await request(`/games/${fixedGameId}`, owner))
+      continue
+    }
+    const actorId = fixedView.players.find((p) => p.seat === fixedView.actor)!.id
+    fixedView = await json<GameView>(await request(`/games/${fixedGameId}/actions`, actorId, {
+      id: crypto.randomUUID(), version: fixedView.version, action: { type: "all_in" },
+    }))
+  }
+  expect(await json<{ standings: TournamentStanding[] }>(
+    await request(`/leaderboards/tournaments?room=${fixedRoom.id}`, owner),
+  )).toEqual({ standings: [] })
+
+  // 3) Play a 4-player tournament game to completion and verify Option A ratings & zero-sum deltas.
+  const tourneyPlayers = players.slice(0, 4)
+  const tourneyRoom = await json<RoomView>(await request("/rooms", tourneyPlayers[0], {
+    name: "Sunday SnG", capacity: 4, startingChips: 20, smallBlind: 10, bigBlind: 20,
+    blindMode: "hands", blindInterval: 2,
+  }), 201)
+  for (const player of tourneyPlayers.slice(1)) {
+    await json<RoomView>(await request("/rooms/join", player, { code: tourneyRoom.code }))
+  }
+  const { gameId: tourneyGameId } = await json<{ gameId: string }>(
+    await request(`/rooms/${tourneyRoom.id}/start`, tourneyPlayers[0], {}), 201,
+  )
+  let game = await json<GameView>(await request(`/games/${tourneyGameId}`, tourneyPlayers[0]))
+  let guard = 0
+  while (game.phase !== "completed" && guard++ < 60) {
+    if (game.phase === "showdown") {
+      now += (game.runout?.durationMs ?? 0) + showdownMs
+      game = await json<GameView>(await request(`/games/${tourneyGameId}`, tourneyPlayers[0]))
+      continue
+    }
+    const actorId = game.players.find((p) => p.seat === game.actor)!.id
+    const actorView = await json<GameView>(await request(`/games/${tourneyGameId}`, actorId))
+    const action: PlayerAction = actorView.legal?.allIn
+      ? { type: "all_in" }
+      : actorView.legal?.call
+        ? { type: "call" }
+        : { type: "check" }
+    game = await json<GameView>(await request(`/games/${tourneyGameId}/actions`, actorId, {
+      id: crypto.randomUUID(), version: actorView.version, action,
+    }))
+  }
+  expect(game.phase).toBe("completed")
+
+  const { rows: placementRows } = await database.db.execute<{
+    player_id: string; rank: number; tied_count: number; player_count: number; itm: boolean; rating_delta: number
+  }>(sql`select player_id, rank, tied_count, player_count, itm, rating_delta from game_placements where game_id = ${tourneyGameId} order by rank, player_id`)
+  expect(placementRows).toHaveLength(4)
+  expect(placementRows.every((row) => row.player_count === 4)).toBe(true)
+  expect(placementRows[0]).toMatchObject({ rank: 1, tied_count: 1, itm: true })
+  expect(Math.abs(placementRows.reduce((sum, row) => sum + Number(row.rating_delta), 0))).toBeLessThan(1e-9)
+
+  const roomBoard = await json<{ standings: TournamentStanding[] }>(
+    await request(`/leaderboards/tournaments?room=${tourneyRoom.id}`, tourneyPlayers[0]),
+  )
+  expect(roomBoard.standings).toHaveLength(4)
+  expect(roomBoard.standings[0].id).toBe(placementRows[0].player_id)
+  expect(roomBoard.standings[0].wins).toBe(1)
+  expect(roomBoard.standings[0].itmCount).toBe(1)
+  expect(roomBoard.standings[0].itmRate).toBe(1)
+  expect(roomBoard.standings[0].gamesPlayed).toBe(1)
+  expect(roomBoard.standings[0].rating).toBeCloseTo(calculateTournamentRating(gameScoreDelta(1, 4), 1), 6)
+  // Standings are sorted descending by rating.
+  for (let i = 1; i < roomBoard.standings.length; i++) {
+    expect(roomBoard.standings[i - 1].rating).toBeGreaterThanOrEqual(roomBoard.standings[i].rating)
+  }
+
+  // 4) Expiring the tournament room archives placements and preserves all-time tournament ratings.
+  const cron = createApp({ db: database.db, now: () => now, cronSecret: "tourney-cron" })
+  await database.db.execute(sql`update rooms set last_active_at = now() - interval '8 days' where id = ${tourneyRoom.id}`)
+  const cleanupRes = await json<{ rooms: number; profiles: number }>(
+    await cron.request("/api/cron/cleanup", { headers: { Authorization: "Bearer tourney-cron" } }),
+  )
+  expect(cleanupRes.rooms).toBeGreaterThanOrEqual(1)
+
+  const allTimeBoard = await json<{ standings: TournamentStanding[] }>(
+    await request("/leaderboards/tournaments", tourneyPlayers[0]),
+  )
+  const archivedWinner = allTimeBoard.standings.find((entry) => entry.id === placementRows[0].player_id)
+  expect(archivedWinner).toBeDefined()
+  expect(archivedWinner!.gamesPlayed).toBe(1)
+  expect(archivedWinner!.wins).toBe(1)
+  expect(archivedWinner!.rating).toBeCloseTo(roomBoard.standings[0].rating, 6)
 })

@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm"
-import { bigint, boolean, foreignKey, integer, jsonb, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core"
+import { bigint, boolean, doublePrecision, foreignKey, integer, jsonb, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core"
 import type { AnyPgColumn } from "drizzle-orm/pg-core"
 import type { GameState, PlayerAction, Street } from "../game/types"
 import type { ProfileInput, RoomSettings } from "../shared/schemas"
@@ -10,6 +10,11 @@ export const profiles = pgTable("profiles", {
   archivedHands: bigint("archived_hands", { mode: "number" }).notNull().default(0),
   archivedWins: bigint("archived_wins", { mode: "number" }).notNull().default(0),
   archivedNet: bigint("archived_net", { mode: "number" }).notNull().default(0),
+  archivedTournamentGames: integer("archived_tournament_games").notNull().default(0),
+  archivedTournamentWins: integer("archived_tournament_wins").notNull().default(0),
+  archivedTournamentItm: integer("archived_tournament_itm").notNull().default(0),
+  archivedTournamentRankSum: doublePrecision("archived_tournament_rank_sum").notNull().default(0),
+  archivedTournamentDelta: doublePrecision("archived_tournament_delta").notNull().default(0),
   recoveryHash: text("recovery_hash"),
   publicId: text("public_id").notNull().unique().default(sql`upper(left(gen_random_uuid()::text, 8))`),
   name: text().notNull(),
@@ -91,6 +96,16 @@ export const gameResults = pgTable("game_results", {
   primaryKey({ columns: [table.gameId, table.hand, table.playerId] }),
   foreignKey({ columns: [table.gameId, table.hand], foreignColumns: [hands.gameId, hands.number] }).onDelete("cascade"),
 ])
+
+export const gamePlacements = pgTable("game_placements", {
+  gameId: uuid("game_id").notNull().references(() => games.id, { onDelete: "cascade" }),
+  playerId: uuid("player_id").notNull().references(() => profiles.id),
+  rank: integer().notNull(),
+  tiedCount: integer("tied_count").notNull().default(1),
+  playerCount: integer("player_count").notNull(),
+  itm: boolean().notNull(),
+  ratingDelta: doublePrecision("rating_delta").notNull(),
+}, (table) => [primaryKey({ columns: [table.gameId, table.playerId] })])
 
 export const rateLimits = pgTable("rate_limits", {
   scope: text().notNull(),

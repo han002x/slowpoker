@@ -29,6 +29,7 @@ export function App() {
   const rankings = pathname === "/rankings"
   const params = new URLSearchParams(query)
   const rankingsRoom = rankings ? params.get("room") : roomId
+  const rankingsMode = params.get("mode") === "tournament" ? "tournament" : params.get("mode") === "chips" ? "chips" : null
   const allTime = rankingsRoom ? `/rankings?room=${encodeURIComponent(rankingsRoom)}&scope=all` : "/rankings"
   const profilePage = pathname === "/profile"
   const [player, setProfile] = useState<Profile | null>(null)
@@ -69,7 +70,7 @@ export function App() {
         </section></main>
         : !player ? <main className="page loading" role="status">Loading your player profile…</main>
         : roomId ? <Room key={`${roomId}:${player.id}`} roomId={roomId} playerId={player.id} />
-        : rankings ? <Leaderboards key={location} playerId={player.id} roomId={rankingsRoom} allTime={params.get("scope") === "all"} />
+        : rankings ? <Leaderboards key={location} playerId={player.id} roomId={rankingsRoom} allTime={params.get("scope") === "all"} mode={rankingsMode} />
         : profilePage ? <ProfilePage key={player.id} profile={player} onProfile={setProfile} />
         : <Lobby key={`${player.id}:${query ?? ""}`} publicId={player.publicId} invite={params.get("join") ?? undefined} />}
     </Suspense>

@@ -1,9 +1,11 @@
 import { compareRanks, evaluate } from "./evaluator"
 import type { Award, Card, HandPlayer } from "./types"
 
-// Seats are numbered clockwise from zero through seven.
+// Seats are numbered clockwise from zero through eight.
+const maxSeats = 9
+
 export function clockwise<T extends { seat: number }>(players: T[], after: number): T[] {
-  const distance = (seat: number) => (seat - after + 7) % 8 + 1
+  const distance = (seat: number) => ((seat - after + maxSeats - 1) % maxSeats + maxSeats) % maxSeats + 1
   return [...players].sort((left, right) => distance(left.seat) - distance(right.seat))
 }
 

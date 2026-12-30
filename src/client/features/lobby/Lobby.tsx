@@ -132,7 +132,7 @@ export default function Lobby({ publicId, invite }: { publicId: string; invite?:
         <span className="eyebrow"><span aria-hidden="true">♠</span> No-limit poker</span>
         <h1>Texas Hold’em<br /><em>with friends.</em></h1>
         <div className="hero-details">
-          <span><UsersRound size={15} /> 2–8 players</span>
+          <span><UsersRound size={15} /> 2–9 players</span>
           <span><LockKeyhole size={15} /> Invite only</span>
           <span><Coins size={15} /> Virtual chips</span>
         </div>
@@ -164,7 +164,7 @@ export default function Lobby({ publicId, invite }: { publicId: string; invite?:
         <label>Room name<Input name="name" placeholder="Friday night poker" maxLength={40} required /></label>
         <div className="field-row">
           <label>Seats<select name="capacity" defaultValue="6">
-            {[2, 3, 4, 5, 6, 7, 8].map((seats) => <option key={seats} value={seats}>{seats} players</option>)}
+            {[2, 3, 4, 5, 6, 7, 8, 9].map((seats) => <option key={seats} value={seats}>{seats} players</option>)}
           </select></label>
           <label>Starting chips<Input name="chips" type="number" min="20" max="100000" defaultValue={1000} required /></label>
         </div>

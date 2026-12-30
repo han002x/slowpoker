@@ -379,3 +379,21 @@ describe("all-in run-out metadata and live equity", () => {
     expect(preA[0].pct).toBeLessThanOrEqual(86)
   })
 })
+
+describe("nine-player tables", () => {
+  test("deals nine seats clockwise from seat 0 through seat 8 and rejects ten seats", () => {
+    const nine = deal(seats(100, 100, 100, 100, 100, 100, 100, 100, 100), blinds, 0, fixed)
+    expect(nine.players).toHaveLength(9)
+    expect([nine.dealer, nine.smallBlindSeat, nine.bigBlindSeat, nine.actor]).toEqual([0, 1, 2, 3])
+    expect(nine.players.every((player) => player.cards.length === 2)).toBe(true)
+
+    let state = nine
+    for (let i = 0; i < 8; i++) state = play(state, { type: "fold" })
+    expect(state.phase).toBe("showdown")
+    const next = tick(state, state.deadline!, fixed).state
+    expect([next.dealer, next.smallBlindSeat, next.bigBlindSeat, next.actor]).toEqual([1, 2, 3, 4])
+
+    expect(() => deal(seats(100, 100, 100, 100, 100, 100, 100, 100, 100, 100), blinds, 0, fixed)).toThrow("Invalid table setup")
+    expect(() => deal([{ id: "a", seat: 0, stack: 100 }, { id: "b", seat: 9, stack: 100 }], blinds, 0, fixed)).toThrow("Invalid table setup")
+  })
+})
