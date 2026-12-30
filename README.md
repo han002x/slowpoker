@@ -50,8 +50,9 @@ To use an existing PostgreSQL server, point `DATABASE_URL` at a new, empty datab
 
 ## Deploy to Vercel
 
-1. Provision an empty PostgreSQL database and run `bun run db:migrate` with its connection string in `DATABASE_URL`.
-2. Import the repository as a Vite project. Set `DATABASE_URL` and a private, randomly generated `CRON_SECRET` in production. Deploy in a region near the database. Use the provider’s TLS connection string. [Vercel configuration](vercel.json)
+1. Provision an empty PostgreSQL database.
+2. Import the repository as a Vite project. Set `DATABASE_URL` (and optionally `DATABASE_URL_UNPOOLED` for direct DDL connections) plus a private, randomly generated `CRON_SECRET` in Production. Deploy in a region near the database and use the provider’s TLS connection string. [Vercel configuration](vercel.json)
+3. Production builds run `bun run build:vercel`, which compiles the app and then applies pending SQL migrations automatically when `VERCEL_ENV=production` (preferring `DATABASE_URL_UNPOOLED`, falling back to `DATABASE_URL`). Preview deployments skip migrations. To run migrations manually, use `bun run db:migrate`.
 
 Hono serves the same-origin API. Guest sessions and presence are stored in PostgreSQL. An open room polls once a second for membership and the game version, then fetches the player-specific game view when it changes. Presence expires after 15 seconds without contact.
 
