@@ -1673,8 +1673,17 @@ td small { display: block; color: var(--muted); font-size: .72rem; }
 .players-list small { margin-left: auto; color: var(--muted); font-weight: 650; }
 .players-panel .seats-open { margin-top: 4px; font-size: .74rem; }
 .history-panel { min-width: 0; }
-.history-panel ol { display: grid; margin-top: 9px; max-height: 260px; overflow-y: auto; }
-.history-panel li { display: flex; justify-content: space-between; gap: 8px; border-top: 1px solid var(--border); padding-block: 8px; font-size: .75rem; }
+.history-actions { margin-top: 9px; max-height: 260px; overflow-y: auto; }
+.history-actions h3 {
+  position: sticky;
+  top: 0;
+  background: var(--selected);
+  padding: 4px 8px;
+  font-size: .74rem;
+  font-weight: 800;
+}
+.history-panel li { display: flex; justify-content: space-between; gap: 8px; padding-block: 8px; font-size: .75rem; }
+.history-panel li + li { border-top: 1px solid var(--border); }
 .history-panel li > span:first-child { min-width: 0; overflow-wrap: anywhere; }
 .history-panel li > span:last-child { text-align: right; flex-shrink: 0; color: var(--accent); }
 .history-nav { display: flex; justify-content: flex-end; gap: 4px; padding-top: 8px; }
@@ -1751,10 +1760,9 @@ td small { display: block; color: var(--muted); font-size: .72rem; }
   .room-playing .room-tabs .button { flex-direction: column; flex: 1; }
   .history-slot { height: 100%; }
   .history-slot .history-panel { height: 100%; }
-  .history-panel ol { align-content: start; }
   .room-sidebar .content-panel { padding: 11px 13px; }
   :is(.history-panel, .players-panel) { display: flex; flex-direction: column; min-height: 0; max-height: 100%; }
-  .history-panel ol { max-height: none; }
+  .history-actions { max-height: none; }
   .history-panel li { padding-block: 5px; }
   .players-list { gap: 5px; padding-block: 8px 4px; overflow-y: auto; }
   .players-list .avatar { width: 27px; height: 27px; font-size: .57rem; }
@@ -1778,7 +1786,7 @@ td small { display: block; color: var(--muted); font-size: .72rem; }
   .rankings-panel { display: flex; flex-direction: column; min-height: 0; margin-top: 14px; }
   .my-tables-list, .scroll-table { min-height: 0; overflow: auto; }
   .scroll-table thead { position: sticky; top: 0; z-index: 1; background: var(--panel); }
-  :is(.my-tables-list, .scroll-table, .history-panel ol, .players-list, .result-list):focus-visible { outline-offset: -2px; }
+  :is(.my-tables-list, .scroll-table, .history-actions, .players-list, .result-list):focus-visible { outline-offset: -2px; }
   .session-table td:first-child { white-space: normal; overflow-wrap: anywhere; }
 }
 
@@ -2071,7 +2079,7 @@ td small { display: block; color: var(--muted); font-size: .72rem; }
   .room-playing .table-column { gap: 9px; }
   .room-playing .felt-area { height: clamp(268px, 47svh, 420px); }
   .room-playing .room-grid, .room-playing .room-sidebar { gap: 5px; }
-  .room-playing .history-panel ol, .room-playing .players-list { max-height: min(35svh, 260px); overflow: auto; }
+  .room-playing .history-actions, .room-playing .players-list { max-height: min(35svh, 260px); overflow: auto; }
   .room-playing .controls-active { position: sticky; bottom: env(safe-area-inset-bottom); z-index: 3; }
   .controls-active .btn-3d { min-height: 48px; }
   .controls-active .action-buttons:has(:nth-child(3)) { grid-template-columns: .85fr 1.3fr 1.1fr; }
@@ -2079,8 +2087,7 @@ td small { display: block; color: var(--muted); font-size: .72rem; }
   .room-tabs .button { padding-inline: 8px; }
   .room-playing .history-panel { padding-block: 8px; }
   .room-playing .history-panel h2 { display: none; }
-  .room-playing .history-panel ol { margin-top: 0; }
-  .room-playing .history-panel li:first-child { border: 0; }
+  .room-playing .history-actions { margin-top: 0; }
 }
 @media (max-width: 530px) {
   .room-playing .seat-badge .avatar { display: none; }

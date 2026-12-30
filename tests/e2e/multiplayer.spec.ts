@@ -71,6 +71,15 @@ test("two players join, complete hands, reload and see persistent results", asyn
     await expect(host.getByRole("heading", { name: "Hand complete" })).toBeVisible()
     await expect(host.getByTestId("opponent-seat").getByLabel("Hidden card")).toHaveCount(0)
     await expect(guest.getByRole("heading", { name: "Hand complete" })).toBeVisible()
+    for (const page of [host, guest]) {
+      const history = page.getByRole("region", { name: "Action history" })
+      await expect(history.getByRole("heading", { level: 3 })).toHaveText(["Hand 2", "Hand 1"])
+      const secondHand = history.getByRole("list", { name: "Hand 2" }).getByRole("listitem")
+      await expect(secondHand).toHaveCount(8)
+      await expect(secondHand.first()).toContainText(/river.*Checked/)
+      await expect(secondHand.last()).toContainText(/preflop.*Called 5/)
+      await expect(history.getByRole("list", { name: "Hand 1" }).getByRole("listitem")).toContainText("Folded")
+    }
     expect(await guest.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 
     await guest.getByRole("button", { name: "Room leaderboard" }).click()

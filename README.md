@@ -12,7 +12,7 @@ Choose **Fixed blinds** or **Tournament** when creating the room. In a tournamen
 
 **Idle mode** works with either format. An acting player has 45 seconds while the table is open and visible. If they leave, disconnect, or switch tabs, the server pauses their decision and any timed blind level after 10 seconds without contact. The clocks resume from the last confirmed time when the same player returns. A player who never returns can hold the game indefinitely. Without idle mode, turns expire even while players are away.
 
-**Action history** shows the newest decisions first, including the hand, betting round, player, action, and any timeout. Calls and all-ins show chips added on that action. Raises show the total raised to. Use **Older** to browse earlier decisions in the game and **Latest** to return to live updates.
+**Action history** groups decisions by hand, with the newest hand and most recent actions first. Each entry shows the betting round, player, action, and any timeout. Calls and all-ins show chips added on that action. Raises show the total raised to. Use **Older** to browse earlier decisions in the game and **Latest** to return to live updates.
 
 ## Run locally
 
