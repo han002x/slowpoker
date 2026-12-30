@@ -366,14 +366,49 @@ td small { display: block; color: var(--muted); font-size: .72rem; }
 }
 
 .poker-stage.stage-aura-showdown { border-color: var(--gold); }
+.poker-stage.stage-aura-runout { border-color: var(--accent); }
 .stage-spotlight {
   position: absolute;
   inset: -15% 12% 35%;
   pointer-events: none;
+  z-index: 1;
   background: radial-gradient(ellipse at 50% 15%, #ffffff0d, transparent 70%);
+  transition: background .45s ease, opacity .45s ease;
 }
 .stage-aura-showdown .stage-spotlight {
   background: radial-gradient(ellipse at 50% 18%, #f8da8a2b, transparent 72%);
+}
+.stage-runout-river .stage-spotlight {
+  inset: -5% 0 5%;
+  background: radial-gradient(circle at 64% 48%, color-mix(in srgb, var(--accent) 32%, transparent), transparent 40%);
+}
+.stage-runout-land .stage-spotlight {
+  inset: -8% 4% 12%;
+  background: radial-gradient(ellipse at 50% 46%, color-mix(in srgb, var(--accent) 34%, transparent), transparent 68%);
+}
+
+.stage-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  background: radial-gradient(ellipse 48% 44% at 50% 48%, transparent 32%, rgba(2, 6, 10, 0.72) 100%);
+  opacity: 0;
+  transition: opacity .5s ease;
+}
+.stage-runout .stage-vignette { opacity: .48; }
+.stage-runout-river .stage-vignette { opacity: .82; }
+.stage-runout-land .stage-vignette { opacity: .18; }
+.stage-runout .stage-label .live-dot {
+  background: var(--accent);
+  box-shadow: 0 0 10px var(--accent);
+}
+.stage-runout-river .table-rail {
+  box-shadow:
+    inset 0 1px 3px #ffffff26,
+    inset 0 -5px 12px #0006,
+    0 0 0 2px var(--accent),
+    0 0 28px color-mix(in srgb, var(--accent) 46%, transparent);
 }
 
 .stage-heading {
@@ -453,6 +488,27 @@ td small { display: block; color: var(--muted); font-size: .72rem; }
 .stage-hand {
   color: var(--ink);
   font-variant-numeric: tabular-nums;
+}
+
+.stage-sound-toggle {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--muted);
+  transition: color .16s ease, border-color .16s ease, background-color .16s ease;
+}
+.stage-sound-toggle:hover {
+  color: var(--ink);
+  border-color: var(--muted);
+}
+.stage-sound-toggle[aria-pressed="true"] {
+  color: var(--muted);
+  opacity: .72;
 }
 
 .felt-area {
@@ -640,6 +696,56 @@ td small { display: block; color: var(--muted); font-size: .72rem; }
   display: block;
   position: relative;
 }
+.card-slot-river-focus {
+  z-index: 4;
+}
+
+.river-broadcast-tag {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 6px);
+  transform: translateX(-50%);
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: .56rem;
+  font-weight: 900;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--accent) 55%, transparent);
+  animation: river-tag-in .28s cubic-bezier(.22, 1, .36, 1) both;
+}
+
+@keyframes river-tag-in {
+  from { opacity: 0; transform: translateX(-50%) translateY(4px) scale(.92); }
+  to { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+}
+
+.river-shockwave {
+  position: absolute;
+  inset: -4px;
+  border-radius: 10px;
+  border: 2px solid var(--accent);
+  pointer-events: none;
+  z-index: 1;
+  animation: river-shockwave-boom .65s cubic-bezier(.16, 1, .3, 1) forwards;
+}
+
+@keyframes river-shockwave-boom {
+  0% {
+    opacity: 1;
+    transform: scale(.94);
+    box-shadow: 0 0 22px var(--accent);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.8);
+    box-shadow: 0 0 0 transparent;
+  }
+}
 
 /* ─── 3D Playing Cards ─── */
 .playing-card,
@@ -691,9 +797,15 @@ td small { display: block; color: var(--muted); font-size: .72rem; }
     inset 0 1px 0 #ffffff;
 }
 
+.card-highlighted {
+  transition: transform .32s cubic-bezier(.22, 1, .36, 1);
+}
+.community .card-highlighted {
+  transform: translateY(-4px);
+}
 .card-highlighted .card-front {
   border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent), 0 6px 15px var(--accent-soft);
+  box-shadow: 0 0 0 2px var(--accent), 0 0 18px color-mix(in srgb, var(--accent) 48%, transparent), 0 6px 15px var(--accent-soft);
 }
 
 .card-back-face {
@@ -831,6 +943,131 @@ td small { display: block; color: var(--muted); font-size: .72rem; }
     opacity: 1;
     transform: translate3d(0, 0, 0) rotateX(0) scale(1);
   }
+}
+
+/* ─── All-In Run-out Choreography (Dealer's Squeeze + Broadcast) ─── */
+.card-runout-flop .card-3d-body {
+  animation: card-runout-flop-deal .46s cubic-bezier(.22, 1, .36, 1) both;
+  animation-delay: calc(var(--card-index, 0) * 95ms);
+}
+
+@keyframes card-runout-flop-deal {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -44px, 28px) rotateX(24deg) rotateY(-180deg) scale(.84);
+  }
+  45% {
+    opacity: 1;
+    transform: translate3d(0, -10px, 16px) rotateX(10deg) rotateY(-78deg) scale(.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotateX(0) rotateY(0) scale(1);
+  }
+}
+
+.card-runout-turn-hover .card-3d-body {
+  animation: card-turn-glide-hover .32s cubic-bezier(.22, 1, .36, 1) both;
+}
+
+@keyframes card-turn-glide-hover {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -42px, 32px) rotateX(22deg) rotateY(-180deg) scale(.88);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, -9px, 24px) rotateX(16deg) rotateY(-180deg) scale(1.06);
+  }
+}
+
+.card-runout-turn-snap .card-3d-body {
+  animation: card-turn-snap-down .42s cubic-bezier(.18, 1.12, .32, 1) both;
+}
+
+@keyframes card-turn-snap-down {
+  0% {
+    transform: translate3d(0, -9px, 24px) rotateX(16deg) rotateY(-180deg) scale(1.06);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) rotateX(0) rotateY(0) scale(1);
+  }
+}
+
+.card-peel-cover {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--rail);
+  border: 1px solid var(--rim);
+  transform-origin: bottom center;
+  z-index: 3;
+  overflow: hidden;
+  box-shadow: 0 -2px 6px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+}
+
+.card-runout-river-ready .card-3d-body {
+  animation: card-river-lift .34s cubic-bezier(.22, 1, .36, 1) both;
+}
+
+@keyframes card-river-lift {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -36px, 22px) rotateX(22deg) scale(.88);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, -10px, 34px) rotateX(12deg) scale(1.16);
+  }
+}
+
+.card-runout-river-peel .card-3d-body {
+  transform: translate3d(0, -10px, 34px) rotateX(12deg) scale(1.16);
+}
+
+.card-runout-river-peel .card-front,
+.card-runout-river-ready .card-front {
+  box-shadow:
+    0 2px 0 #cfc5ac,
+    0 4px 0 #afa48b,
+    0 0 22px color-mix(in srgb, var(--accent) 44%, transparent),
+    0 14px 26px rgba(8, 3, 10, 0.72);
+}
+
+.card-runout-river-peel .card-peel-cover {
+  animation: card-river-squeeze 1.45s cubic-bezier(.32, .02, .24, 1) forwards;
+}
+
+@keyframes card-river-squeeze {
+  0%   { transform: translateY(0%) scaleY(1); opacity: 1; }
+  35%  { transform: translateY(36%) scaleY(.82); opacity: 1; }
+  58%  { transform: translateY(42%) scaleY(.78); opacity: 1; }
+  84%  { transform: translateY(72%) scaleY(.52); opacity: .92; }
+  100% { transform: translateY(110%) scaleY(.18); opacity: 0; }
+}
+
+.card-runout-river-land .card-3d-body {
+  animation: card-river-slam .42s cubic-bezier(.18, 1.16, .32, 1) both;
+}
+
+@keyframes card-river-slam {
+  0% {
+    transform: translate3d(0, -10px, 34px) rotateX(12deg) scale(1.16);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) rotateX(0) scale(1);
+  }
+}
+
+.card-runout-river-land .card-glare {
+  background: linear-gradient(120deg, transparent 18%, rgba(255, 255, 255, 0.72) 48%, transparent 74%);
+  animation: card-glare-sweep .58s ease forwards;
+}
+
+@keyframes card-glare-sweep {
+  from { transform: translateX(-115%); }
+  to { transform: translateX(120%); }
 }
 
 /* ─── 3D Casino Chip Stacks & Tokens ─── */
@@ -1193,6 +1430,68 @@ td small { display: block; color: var(--muted); font-size: .72rem; }
   color: #c2b2b0;
   background: #2b2121;
   border-color: #543c3b;
+}
+
+/* Live Broadcast Equity Pill on All-In Contenders */
+.seat-equity {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px 4px;
+  bottom: -11px;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: .62rem;
+  font-weight: 850;
+  font-variant-numeric: tabular-nums;
+  background: color-mix(in srgb, var(--bg) 92%, black);
+  border: 1px solid var(--outline);
+  overflow: hidden;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.58);
+}
+
+.seat-equity-ahead {
+  color: var(--positive);
+  border-color: color-mix(in srgb, var(--positive) 62%, var(--border));
+}
+
+.seat-equity-behind {
+  color: #ffaeaa;
+  border-color: color-mix(in srgb, #ffaeaa 45%, var(--border));
+}
+
+.seat-equity-outs {
+  color: var(--accent);
+  font-size: .56rem;
+  font-weight: 800;
+}
+
+.seat-equity-bar {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2.5px;
+  width: var(--eq-pct, 0%);
+  background: currentColor;
+  transition: width .42s cubic-bezier(.22, 1, .36, 1);
+}
+
+.controls-runout {
+  border-color: var(--accent);
+}
+
+.runout-street-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--selected);
+  border: 1px solid color-mix(in srgb, var(--accent) 55%, var(--border));
+  color: var(--accent);
+  font-size: .72rem;
+  font-weight: 800;
+  letter-spacing: .03em;
+  white-space: nowrap;
 }
 
 @keyframes callout-pop {
@@ -1993,6 +2292,7 @@ td small { display: block; color: var(--muted); font-size: .72rem; }
   .stage-heading { grid-template-columns: 1fr auto; }
   .seat-badge { min-width: 46px; padding: 3px 5px 3px 3px; }
   .seat-copy strong, .seat-stack { max-width: 32px; }
+  .seat-equity-outs { display: none; }
 }
 
 @container poker-felt (height < 420px) or (width < 450px) {
@@ -2105,6 +2405,10 @@ td small { display: block; color: var(--muted); font-size: .72rem; }
 @media (prefers-reduced-motion: reduce) {
   .playing-card,
   .card-3d-body,
+  .card-peel-cover,
+  .card-glare,
+  .river-broadcast-tag,
+  .river-shockwave,
   .chip-3d,
   .felt-sweep,
   .pot-value,

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test"
 import { sql } from "drizzle-orm"
 import { createApp } from "../src/server/app"
-import { showdownMs, turnMs } from "../src/game/engine"
+import { runoutDurationMs, showdownMs, turnMs } from "../src/game/engine"
 import type { ActionHistory, GameView, PlayerStats, Profile, RoomSummary, RoomSync, RoomView, Standing } from "../src/shared/contracts"
 import { testDatabase } from "./support/database"
 
@@ -235,4 +235,39 @@ test("action history pages across hands without exposing private state", async (
   expect(older).toEqual({ hasOlder: false, actions: [
     { version: 0, hand: 1, playerId: host, phase: "preflop", action: { type: "fold" }, automatic: true, chips: 0 },
   ] })
+})
+
+test("all-in run-out exposes runout timing metadata and extends the showdown deadline", async () => {
+  const room = await json<RoomView>(await request("/rooms", host, { ...settings, name: "All-in room", startingChips: 100 }), 201)
+  await json<RoomView>(await request("/rooms/join", guest, { code: room.code }))
+  const { gameId } = await json<{ gameId: string }>(await request(`/rooms/${room.id}/start`, host, {}), 201)
+  const path = `/games/${gameId}`
+  const view = async (player: string) => json<GameView>(await request(path, player))
+  const submit = async (player: string, version: number, action: unknown) =>
+    json<GameView>(await request(`${path}/actions`, player, { id: crypto.randomUUID(), version, action }))
+
+  const initial = await view(host)
+  const firstActor = initial.players.find((player) => player.seat === initial.actor)!.id
+  const secondActor = firstActor === host ? guest : host
+  const shoved = await submit(firstActor, initial.version, { type: "all_in" })
+  const settled = await submit(secondActor, shoved.version, { type: "call" })
+
+  expect(settled.board).toHaveLength(5)
+  expect(settled.result?.showdown).toBe(true)
+  expect(settled.runout).toEqual({
+    from: "preflop",
+    startedAt: now,
+    durationMs: runoutDurationMs("preflop"),
+  })
+  if (settled.phase === "showdown") {
+    expect(settled.deadline).toBe(now + runoutDurationMs("preflop") + showdownMs)
+    // Next hand does not deal prematurely before runout + showdownMs elapses.
+    now += showdownMs
+    expect((await view(host)).hand).toBe(1)
+    now += runoutDurationMs("preflop")
+    expect((await view(host)).hand).toBe(2)
+  } else {
+    expect(settled.phase).toBe("completed")
+    expect(settled.deadline).toBeNull()
+  }
 })

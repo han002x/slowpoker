@@ -9,7 +9,18 @@ export { turnMs }
 export const showdownMs = 7_000
 export class InvalidAction extends Error {}
 
-function finish(state: GameState, now: number) {
+const runoutDurations: Record<Street, number> = {
+  preflop: 5_600,
+  flop: 3_900,
+  turn: 2_600,
+  river: 0,
+}
+
+export function runoutDurationMs(from: Street): number {
+  return runoutDurations[from]
+}
+
+function finish(state: GameState, now: number, runoutFrom?: Street) {
   const { awards, refunds, showdown } = settlePots(state.players.filter((player) => player.cards.length), state.board, state.dealer)
   for (const player of state.players) {
     player.stack += (awards.find((award) => award.playerId === player.id)?.chips ?? 0)
@@ -27,9 +38,11 @@ function finish(state: GameState, now: number) {
       stack: player.stack,
     })),
   }
+  const durationMs = showdown && runoutFrom ? runoutDurationMs(runoutFrom) : 0
+  state.runout = durationMs > 0 && runoutFrom ? { from: runoutFrom, startedAt: now, durationMs } : null
   state.phase = state.players.filter((player) => player.stack > 0).length < 2 ? "completed" : "showdown"
   state.actor = null
-  state.deadline = state.phase === "showdown" ? now + showdownMs : null
+  state.deadline = state.phase === "showdown" ? now + durationMs + showdownMs : null
 }
 
 const nextStreet = { preflop: "flop", flop: "turn", turn: "river" } as const
@@ -39,6 +52,8 @@ function advance(state: GameState, after: number, now: number) {
     finish(state, now)
     return
   }
+  const startPhase = state.phase
+  const startBoardLength = state.board.length
   while (state.phase !== "showdown" && state.phase !== "completed") {
     const next = clockwise(state.players, after).find((player) => needsAction(state, player))
     if (next) {
@@ -48,7 +63,10 @@ function advance(state: GameState, after: number, now: number) {
       return
     }
     if (state.phase === "river") {
-      finish(state, now)
+      const runoutFrom = state.board.length > startBoardLength && startPhase !== "river" && startPhase !== "showdown" && startPhase !== "completed"
+        ? startPhase
+        : undefined
+      finish(state, now, runoutFrom)
       return
     }
     state.phase = nextStreet[state.phase]

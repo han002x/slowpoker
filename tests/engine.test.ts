@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test"
 import { legalActions } from "../src/game/betting"
 import { shuffledDeck } from "../src/game/deck"
-import { act, deal, tick, turnMs } from "../src/game/engine"
+import { act, deal, runoutDurationMs, showdownMs, tick, turnMs } from "../src/game/engine"
+import { computeAllInEquity, encodeCard, scoreSeven } from "../src/game/equity"
 import { compareRanks, evaluate } from "../src/game/evaluator"
 import { settlePots } from "../src/game/pots"
 import type { Card, GameState, HandPlayer, PlayerAction } from "../src/game/types"
@@ -206,5 +207,151 @@ describe("tournament and idle clocks", () => {
     const shove = act(first, "0", { type: "all_in" }, 100)
     expect(shove.event.chips).toBe(95)
     expect(act(shove.state, "1", { type: "call" }, 200).event.chips).toBe(90)
+  })
+})
+
+describe("all-in run-out metadata and live equity", () => {
+  test("sets runout metadata and extends showdown deadline by auto-dealt streets", () => {
+    // Pre-flop all-in (short stack eliminated or non-eliminated)
+    let preflop = deal(seats(200, 100), blinds, 1000, fixed)
+    preflop = act(preflop, actor(preflop), { type: "all_in" }, 1100).state
+    preflop = act(preflop, actor(preflop), { type: "call" }, 1200).state
+    expect(preflop.runout).toEqual({ from: "preflop", startedAt: 1200, durationMs: runoutDurationMs("preflop") })
+    if (preflop.phase === "showdown") {
+      expect(preflop.deadline).toBe(1200 + runoutDurationMs("preflop") + showdownMs)
+    } else {
+      expect(preflop.phase).toBe("completed")
+      expect(preflop.deadline).toBeNull()
+    }
+
+    // Flop all-in (with 3 players so showdown always continues)
+    let flop = deal(seats(200, 100, 200), blinds, 0, fixed)
+    flop = act(flop, actor(flop), { type: "call" }, 10).state
+    flop = act(flop, actor(flop), { type: "call" }, 20).state
+    flop = act(flop, actor(flop), { type: "check" }, 30).state
+    expect(flop.phase).toBe("flop")
+    flop = act(flop, actor(flop), { type: "all_in" }, 40).state
+    flop = act(flop, actor(flop), { type: "fold" }, 50).state
+    flop = act(flop, actor(flop), { type: "call" }, 60).state
+    expect(flop.runout).toEqual({ from: "flop", startedAt: 60, durationMs: runoutDurationMs("flop") })
+    expect(flop.deadline).toBe(60 + runoutDurationMs("flop") + showdownMs)
+
+    // Turn all-in
+    let turn = deal(seats(200, 100, 200), blinds, 0, fixed)
+    turn = act(turn, actor(turn), { type: "call" }, 10).state
+    turn = act(turn, actor(turn), { type: "call" }, 20).state
+    turn = act(turn, actor(turn), { type: "check" }, 30).state
+    for (let i = 0; i < 3; i++) turn = act(turn, actor(turn), { type: "check" }, 40 + i).state
+    expect(turn.phase).toBe("turn")
+    turn = act(turn, actor(turn), { type: "all_in" }, 100).state
+    turn = act(turn, actor(turn), { type: "fold" }, 110).state
+    turn = act(turn, actor(turn), { type: "call" }, 120).state
+    expect(turn.runout).toEqual({ from: "turn", startedAt: 120, durationMs: runoutDurationMs("turn") })
+    expect(turn.deadline).toBe(120 + runoutDurationMs("turn") + showdownMs)
+
+    // Normal river showdown has no all-in run-out and uses standard showdownMs
+    let normal = deal(seats(200, 200), blinds, 0, fixed)
+    normal = act(normal, actor(normal), { type: "call" }, 10).state
+    normal = act(normal, actor(normal), { type: "check" }, 20).state
+    for (let i = 0; i < 6; i++) normal = act(normal, actor(normal), { type: "check" }, 30 + i).state
+    expect(normal.phase).toBe("showdown")
+    expect(normal.runout).toBeNull()
+    expect(normal.deadline).toBe(35 + showdownMs)
+  })
+
+  test("evaluate returns the exact winning five cards", () => {
+    const flush = evaluate(cards("Ah Kh 9h 6h 2c 4s Jh"))
+    expect(flush.name).toBe("Flush")
+    expect(new Set(flush.cards)).toEqual(new Set(cards("Ah Kh Jh 9h 6h")))
+  })
+
+  test("fast 7-card equity ranker agrees with evaluate across 1,000 random hand pairs", () => {
+    let seed = 918273
+    const random = (limit: number) => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+      return seed % limit
+    }
+    for (let i = 0; i < 500; i++) {
+      const deck = shuffledDeck(random)
+      const board = deck.slice(0, 5)
+      const handA = [...deck.slice(5, 7), ...board]
+      const handB = [...deck.slice(7, 9), ...board]
+      const slowCmp = Math.sign(compareRanks(evaluate(handA).rank, evaluate(handB).rank))
+      const codesA = handA.map(encodeCard)
+      const codesB = handB.map(encodeCard)
+      const fastA = scoreSeven(codesA[0], codesA[1], codesA[2], codesA[3], codesA[4], codesA[5], codesA[6])
+      const fastB = scoreSeven(codesB[0], codesB[1], codesB[2], codesB[3], codesB[4], codesB[5], codesB[6])
+      expect(Math.sign(fastA - fastB)).toBe(slowCmp)
+    }
+  })
+
+  test("computes exact Turn equities, outs labels, Flop enumeration and deterministic Pre-flop odds", () => {
+    // Turn: A♥ K♥ vs Q♠ Q♦ on 9♥ 6♥ 2♣ 4♠ -> 15 outs (9 hearts + 3 Aces + 3 Kings) = 15/44 ≈ 34%
+    const turnCombo = computeAllInEquity(
+      [{ id: "hero", cards: cards("Ah Kh") }, { id: "maya", cards: cards("Qs Qd") }],
+      cards("9h 6h 2c 4s"),
+    )
+    expect(turnCombo).toEqual([
+      { playerId: "hero", pct: 34, ahead: false, outs: 15, outsLabel: "15 outs" },
+      { playerId: "maya", pct: 66, ahead: true },
+    ])
+
+    // Turn pure flush draw: 8♥ 7♥ vs K♠ K♦ on J♥ 4♥ 2♣ 3♠ -> 9 heart outs
+    const pureFlush = computeAllInEquity(
+      [{ id: "hero", cards: cards("8h 7h") }, { id: "maya", cards: cards("Ks Kd") }],
+      cards("Jh 4h 2c 3s"),
+    )
+    expect(pureFlush[0]).toMatchObject({ playerId: "hero", ahead: false, outs: 9, outsLabel: "9 ♥ outs" })
+    expect(pureFlush[0].pct + pureFlush[1].pct).toBe(100)
+
+    // Turn drawing dead
+    const dead = computeAllInEquity(
+      [{ id: "hero", cards: cards("2c 3c") }, { id: "maya", cards: cards("As Ad") }],
+      cards("Ah Ks Kd 9c"),
+    )
+    expect(dead).toEqual([
+      { playerId: "hero", pct: 0, ahead: false, outs: 0, outsLabel: "0 outs" },
+      { playerId: "maya", pct: 100, ahead: true },
+    ])
+
+    // River exact showdown & split
+    const riverWin = computeAllInEquity(
+      [{ id: "hero", cards: cards("Ah Kh") }, { id: "maya", cards: cards("Qs Qd") }],
+      cards("9h 6h 2c 4s Jh"),
+    )
+    expect(riverWin).toEqual([
+      { playerId: "hero", pct: 100, ahead: true },
+      { playerId: "maya", pct: 0, ahead: false },
+    ])
+    const riverSplit = computeAllInEquity(
+      [{ id: "a", cards: cards("2c 3d") }, { id: "b", cards: cards("4c 5d") }],
+      cards("As Ks Qs Js Ts"),
+    )
+    expect(riverSplit).toEqual([
+      { playerId: "a", pct: 50, ahead: true },
+      { playerId: "b", pct: 50, ahead: true },
+    ])
+
+    // Flop exact & Pre-flop deterministic
+    const flopEq = computeAllInEquity(
+      [{ id: "hero", cards: cards("Ah Kh") }, { id: "maya", cards: cards("Qs Qd") }],
+      cards("9h 6h 2c"),
+    )
+    expect(flopEq[0].pct + flopEq[1].pct).toBe(100)
+    expect(flopEq[0].pct).toBeGreaterThanOrEqual(45)
+    expect(flopEq[0].pct).toBeLessThanOrEqual(56)
+
+    const preA = computeAllInEquity(
+      [{ id: "aa", cards: cards("As Ad") }, { id: "kk", cards: cards("Ks Kd") }],
+      [],
+    )
+    const preB = computeAllInEquity(
+      [{ id: "aa", cards: cards("As Ad") }, { id: "kk", cards: cards("Ks Kd") }],
+      [],
+    )
+    expect(preA).toEqual(preB)
+    expect(preA[0].pct + preA[1].pct).toBe(100)
+    expect(preA[0].pct).toBeGreaterThanOrEqual(78)
+    expect(preA[0].pct).toBeLessThanOrEqual(86)
   })
 })

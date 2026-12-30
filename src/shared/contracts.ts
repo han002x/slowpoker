@@ -1,4 +1,4 @@
-import type { Card, GameEvent, GamePhase, HandResult, LegalActions } from "../game/types"
+import type { Card, GameEvent, GamePhase, HandResult, LegalActions, RunoutInfo } from "../game/types"
 import type { ProfileInput, RoomSettings } from "./schemas"
 
 interface PlayerSummary extends ProfileInput { id: string }
@@ -53,6 +53,7 @@ export interface GameView extends ActionHistory {
   })[]
   legal: LegalActions | null
   result: Omit<HandResult, "players"> | null
+  runout: RunoutInfo | null
   blindLevel: number | null
   pausedMs: number | null
   refreshAt: number | null
