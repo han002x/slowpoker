@@ -66,6 +66,15 @@ export interface Standing extends PlayerSummary {
   winRate: number
 }
 
+export interface TournamentStanding extends PlayerSummary {
+  gamesPlayed: number
+  wins: number
+  itmCount: number
+  itmRate: number
+  avgRank: number
+  rating: number
+}
+
 export interface PlayerStats {
   totals: Standing
   sessions: {

@@ -56,7 +56,7 @@ export default function Room({ roomId, playerId }: { roomId: string; playerId: s
       </div>
       {playing && <ThemePicker />}
       <Button variant="outline" className="room-rankings" aria-label="Room leaderboard" title="Room leaderboard"
-        onClick={() => navigate(`/rankings?room=${room.id}`)}><Trophy size={17} /> <span>Standings</span></Button>
+        onClick={() => navigate(`/rankings?room=${room.id}${room.blindMode !== "fixed" ? "&mode=tournament" : ""}`)}><Trophy size={17} /> <span>Standings</span></Button>
     </div>
     <ErrorText>{actionError || error}</ErrorText>
     <div className="room-grid">

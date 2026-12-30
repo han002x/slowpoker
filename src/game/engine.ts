@@ -98,14 +98,14 @@ export function deal(
     handTimeLeftMs: handTimeSeconds === undefined ? undefined : handTimeSeconds * 1000,
   }))
   const active = players.filter((player) => player.stack > 0)
-  if (active.length < 2 || seats.length > 8 || new Set(seats.map((player) => player.id)).size !== seats.length
+  if (active.length < 2 || seats.length > 9 || new Set(seats.map((player) => player.id)).size !== seats.length
     || new Set(seats.map((player) => player.seat)).size !== seats.length
-    || seats.some(({ seat, stack }) => !Number.isSafeInteger(stack) || stack < 0 || !Number.isInteger(seat) || seat < 0 || seat > 7)
+    || seats.some(({ seat, stack }) => !Number.isSafeInteger(stack) || stack < 0 || !Number.isInteger(seat) || seat < 0 || seat > 8)
     || !Number.isSafeInteger(blinds.smallBlind) || !Number.isSafeInteger(blinds.bigBlind)
     || blinds.smallBlind < 1 || blinds.bigBlind <= blinds.smallBlind) {
     throw new Error("Invalid table setup")
   }
-  let dealer = clockwise(active, previous?.dealer ?? 7)[0]
+  let dealer = clockwise(active, previous?.dealer ?? 8)[0]
   if (active.length === 2 && previous) {
     const nextBigBlind = clockwise(active, previous.bigBlindSeat)[0]
     dealer = active.find((player) => player !== nextBigBlind)!

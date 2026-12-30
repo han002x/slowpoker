@@ -1,6 +1,6 @@
 # Slowpoker
 
-Invite-only, no-limit Texas Hold’em for 2–8 players. Each room has its own starting stack and blinds. Chips are virtual. Verified hands count toward room and all-time standings.
+Invite-only, no-limit Texas Hold’em for 2–9 players. Each room has its own starting stack and blinds. Chips are virtual. Verified hands count toward room and all-time standings, and completed tournament games compute weighted tournament ratings.
 
 Open Slowpoker to get an eight-character public player ID. A browser cookie restores your player across visits. Revisit rooms from **My tables** in the lobby and see your scores on **Profile**.
 
@@ -16,7 +16,7 @@ Use the palette button in the header or at the table to switch between **Clubhou
 
 ## Table modes and history
 
-Choose **Fixed blinds** or **Tournament** when creating the room. In a tournament, both blinds double after the selected number of completed hands or minutes. With a two-hand interval, hands 1 and 2 use the starting blinds and hand 3 uses double. Timed levels take effect at the next deal, even if several intervals passed. Each new game starts at level 1.
+Choose **Fixed blinds** or **Tournament** when creating the room. In a tournament, both blinds double after the selected number of completed hands or minutes. With a two-hand interval, hands 1 and 2 use the starting blinds and hand 3 uses double. Timed levels take effect at the next deal, even if several intervals passed. Each new game starts at level 1. Completed tournament games are ranked by a weighted rating combining finish rank, ITM tiers (top 1 for 2–3 players, top 2 for 4–5, top 3 for 6–9), √N table-size scaling, and Bayesian shrinkage toward 1000.
 
 **Player time per hand** gives each player their own time budget, from 1 to 600 seconds. Time is spent only on their turns, and the budget refills with each new hand. Leave the field blank to give players 45 seconds on every turn. When a player runs out of time, the game checks if possible and folds otherwise.
 

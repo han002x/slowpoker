@@ -1,11 +1,12 @@
-import { and, desc, eq, lt } from "drizzle-orm"
+import { and, desc, eq, lt, sql } from "drizzle-orm"
 import { Hono } from "hono"
 import type { Database, Transaction } from "../../db/client"
-import { gameActions, gameResults, gameStates, games, hands, roomMembers } from "../../db/schema"
+import { gameActions, gamePlacements, gameResults, gameStates, games, hands, roomMembers } from "../../db/schema"
 import { legalActions } from "../../game/betting"
 import { nextClockCheck } from "../../game/clocks"
 import { secureIndex } from "../../game/deck"
 import { act, InvalidAction, tick } from "../../game/engine"
+import { resolveGamePlacements } from "../../game/rating"
 import type { GameEvent, GameState } from "../../game/types"
 import type { ActionHistory, GameView } from "../../shared/contracts"
 import { actionRequestSchema, historyQuerySchema, idSchema } from "../../shared/schemas"
@@ -22,9 +23,33 @@ async function recordResult(tx: Transaction, gameId: string, state: GameState) {
   await tx.update(hands).set({ completed: true }).where(and(eq(hands.gameId, gameId), eq(hands.number, state.hand)))
 }
 
+async function recordPlacements(tx: Transaction, gameId: string) {
+  const { rows } = await tx.execute<{
+    playerId: string
+    lastHand: number
+    finalStack: number
+    startStackOnLastHand: number
+  }>(sql`
+    select distinct on (player_id)
+      player_id as "playerId",
+      hand::int as "lastHand",
+      stack::int as "finalStack",
+      (stack - net)::int as "startStackOnLastHand"
+    from ${gameResults}
+    where game_id = ${gameId}
+    order by player_id, hand desc
+  `)
+  if (rows.length < 2) return
+  const placements = resolveGamePlacements(rows)
+  await tx.insert(gamePlacements)
+    .values(placements.map((placement) => ({ gameId, ...placement })))
+    .onConflictDoNothing()
+}
+
 export async function saveInitialState(tx: Transaction, gameId: string, state: GameState) {
   await tx.insert(hands).values({ gameId, number: state.hand })
   await recordResult(tx, gameId, state)
+  if (state.phase === "completed") await recordPlacements(tx, gameId)
   await tx.insert(gameStates).values({ gameId, version: 0, snapshot: state })
 }
 
@@ -35,7 +60,10 @@ async function saveTransition(tx: Transaction, before: Snapshot, state: GameStat
   })
   if (state.hand !== snapshot.hand) await tx.insert(hands).values({ gameId, number: state.hand })
   if (state.result && (state.hand !== snapshot.hand || !snapshot.result)) await recordResult(tx, gameId, state)
-  if (state.phase === "completed") await tx.update(games).set({ status: "completed" }).where(eq(games.id, gameId))
+  if (state.phase === "completed" && snapshot.phase !== "completed") {
+    await tx.update(games).set({ status: "completed" }).where(eq(games.id, gameId))
+    await recordPlacements(tx, gameId)
+  }
   await tx.update(gameStates).set({ version: version + 1, snapshot: state }).where(eq(gameStates.gameId, gameId))
   return { gameId, version: version + 1, snapshot: state }
 }

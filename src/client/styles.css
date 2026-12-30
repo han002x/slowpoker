@@ -342,7 +342,8 @@ td small { display: block; color: var(--muted); font-size: .72rem; }
 /* Standings */
 .rankings-page .back-to-room { align-self: start; padding: 0; color: var(--accent); text-align: left; overflow-wrap: anywhere; }
 .rankings-heading, .rankings-footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-.rank-scope { display: flex; padding: 4px; border: 1px solid var(--border); border-radius: 14px; max-width: 55%; }
+.rankings-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; max-width: 65%; }
+.rank-scope { display: flex; padding: 4px; border: 1px solid var(--border); border-radius: 14px; }
 .rank-scope .button { min-height: 44px; min-width: 0; overflow-wrap: anywhere; }
 .rank-scope .button:last-child { flex: none; }
 .rank-scope [aria-pressed=false] { color: var(--muted); background: none; border-color: transparent; box-shadow: none; }
@@ -2298,7 +2299,8 @@ td small { display: block; color: var(--muted); font-size: .72rem; }
   .rankings-page { padding-block: 8px 12px; }
   .rankings-heading { display: block; }
   .rankings-heading h1 { font-size: 2rem; }
-  .rank-scope { max-width: none; margin-top: 14px; }
+  .rankings-controls { display: grid; gap: 10px; max-width: none; margin-top: 14px; }
+  .rank-scope { max-width: none; margin-top: 0; }
   .rank-scope .button, .rank-scope .button:last-child { flex: 1; padding-inline: 8px; }
   .rankings-panel { margin-top: 12px; }
   .rankings-note { font-size: .76rem; }
