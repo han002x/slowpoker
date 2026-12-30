@@ -9,9 +9,11 @@ import { navigate } from "../../lib/navigation"
 import { Controls } from "./Controls"
 import { Table } from "./Table"
 import { useRoom } from "./useRoom"
+import { useRunout } from "./useRunout"
 
 export default function Room({ roomId, playerId }: { roomId: string; playerId: string }) {
   const { room, game, error, online, connection, refresh, start, submit } = useRoom(roomId)
+  const runout = useRunout(game, playerId)
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState("")
   const [panel, setPanel] = useState<"players" | "invite" | null>(null)
@@ -59,8 +61,8 @@ export default function Room({ roomId, playerId }: { roomId: string; playerId: s
     <ErrorText>{actionError || error}</ErrorText>
     <div className="room-grid">
       <div className="table-column">
-        <Table game={game} members={room.members} playerId={playerId} online={online} decisionTimeMs={decisionTimeMs} />
-        {game ? <Controls key={`${game.id}:${game.version}`} game={game} playerId={playerId} busy={busy} decisionTimeMs={decisionTimeMs}
+        <Table game={game} members={room.members} playerId={playerId} online={online} runout={runout} decisionTimeMs={decisionTimeMs} />
+        {game ? <Controls key={`${game.id}:${game.version}`} game={game} playerId={playerId} busy={busy} runout={runout} decisionTimeMs={decisionTimeMs}
           onAction={(action) => void perform(() => submit(game, action))} />
           : room.game ? <p className="muted" role="status">Loading the current hand…</p> : null}
         {canStart && <section className="surface controls">

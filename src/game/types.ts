@@ -45,6 +45,12 @@ export interface TableRules {
   handTimeSeconds?: number | null
 }
 
+export interface RunoutInfo {
+  from: Street
+  startedAt: number
+  durationMs: number
+}
+
 export interface GameState {
   tournament?: {
     unit: "hands" | "minutes"
@@ -70,6 +76,7 @@ export interface GameState {
   actor: number | null
   deadline: number | null
   result: HandResult | null
+  runout?: RunoutInfo | null
 }
 
 export interface LegalActions {
