@@ -1,21 +1,56 @@
 import { UserRound } from "lucide-react"
 import { useEffect, useState } from "react"
 import type { FormEvent } from "react"
+import {
+  avatarCategoryTabs,
+  getAvatarLabel,
+  monogramAvatars,
+  monogramLabels,
+  presetAvatars,
+} from "../../../shared/avatars"
+import type { AvatarCategory, AvatarId } from "../../../shared/avatars"
 import type { PlayerStats, Profile as Player } from "../../../shared/contracts"
-import { avatars } from "../../../shared/schemas"
 import { Avatar, Button, ErrorText, Input } from "../../components/ui"
 import { api, chips, formatError } from "../../lib/api"
 import { PlayerId } from "./PlayerId"
 
+interface AvatarOptionItem {
+  id: AvatarId
+  label: string
+  shortLabel: string
+}
+
+function optionsForCategory(category: AvatarCategory): AvatarOptionItem[] {
+  const presets: AvatarOptionItem[] = presetAvatars
+    .filter((item) => category === "all" || item.category === category)
+    .map((item) => ({ id: item.id, label: item.name, shortLabel: item.shortName }))
+  if (category === "monograms") {
+    return monogramAvatars.map((id) => ({ id, label: monogramLabels[id], shortLabel: monogramLabels[id] }))
+  }
+  if (category === "all") {
+    return [
+      ...presets,
+      ...monogramAvatars.map((id) => ({ id, label: monogramLabels[id], shortLabel: monogramLabels[id] })),
+    ]
+  }
+  return presets
+}
+
 export default function Profile({ profile, onProfile }: {
   profile: Player; onProfile: (profile: Player) => void
 }) {
-  const [avatar, setAvatar] = useState(profile.avatar)
+  const [avatar, setAvatar] = useState<AvatarId>(profile.avatar)
+  const [category, setCategory] = useState<AvatarCategory>("all")
   const [stats, setStats] = useState<PlayerStats | null>(null)
   const [error, setError] = useState("")
   const [notice, setNotice] = useState("")
   const [busy, setBusy] = useState(false)
   const playerId = profile.publicId
+  const visibleOptions = optionsForCategory(category)
+
+  useEffect(() => {
+    setAvatar(profile.avatar)
+  }, [profile.avatar])
 
   useEffect(() => {
     let active = true
@@ -53,12 +88,45 @@ export default function Profile({ profile, onProfile }: {
         <section className="surface content-panel"><h2>Table identity</h2>
           <form className="form-grid profile-identity" onSubmit={save} key={`${profile.id}:${profile.name}`}>
             <label>Display name<Input name="name" defaultValue={profile.name} required maxLength={24} /></label>
-            <fieldset><legend>Avatar color</legend><div className="avatar-options">
-              {avatars.map((color) => <button type="button" key={color} className="avatar-option"
-                aria-label={color} aria-pressed={avatar === color} onClick={() => setAvatar(color)}>
-                <Avatar player={{ name: profile.name, avatar: color }} />
-              </button>)}
-            </div></fieldset>
+            <fieldset className="avatar-picker">
+              <div className="avatar-picker-header">
+                <legend>Avatar</legend>
+                <span className="avatar-selection-badge" aria-live="polite">
+                  <Avatar player={{ name: profile.name, avatar }} />
+                  <span>{getAvatarLabel(avatar)}</span>
+                </span>
+              </div>
+              <div className="avatar-tabs" role="tablist" aria-label="Avatar categories">
+                {avatarCategoryTabs.map((tab) => (
+                  <button
+                    type="button"
+                    key={tab.id}
+                    role="tab"
+                    aria-selected={category === tab.id}
+                    className="avatar-tab"
+                    onClick={() => setCategory(tab.id)}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+              <div className="avatar-options" role="tabpanel">
+                {visibleOptions.map((option) => (
+                  <button
+                    type="button"
+                    key={option.id}
+                    className="avatar-option"
+                    aria-label={option.label}
+                    title={option.label}
+                    aria-pressed={avatar === option.id}
+                    onClick={() => setAvatar(option.id)}
+                  >
+                    <Avatar player={{ name: profile.name, avatar: option.id }} />
+                    <span className="avatar-option-label">{option.shortLabel}</span>
+                  </button>
+                ))}
+              </div>
+            </fieldset>
             <Button type="submit" disabled={busy}>Save profile</Button>
           </form>
         </section>

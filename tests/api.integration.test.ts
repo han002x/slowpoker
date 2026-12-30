@@ -530,3 +530,27 @@ test("tournament leaderboards score completed tournament games, ignore fixed roo
   expect(archivedWinner!.wins).toBe(1)
   expect(archivedWinner!.rating).toBeCloseTo(roomBoard.standings[0].rating, 6)
 })
+
+test("profile accepts all preset and monogram avatars and rejects unknown ids", async () => {
+  const playerId = await createPlayer()
+  const patchProfile = (payload: unknown) =>
+    app.request("/api/profile", {
+      method: "PATCH",
+      headers: { Cookie: cookies.get(playerId) ?? "", "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    })
+
+  for (const avatar of ["phil-hellmuth", "barack-obama", "slowpoke", "gold"] as const) {
+    const updated = await json<Profile>(await patchProfile({ name: "AvatarTester", avatar }))
+    expect(updated.avatar).toBe(avatar)
+    const fetched = await json<Profile>(await request("/profile", playerId))
+    expect(fetched.avatar).toBe(avatar)
+  }
+
+  expect((await patchProfile({ name: "AvatarTester", avatar: "not-a-real-avatar" })).status).toBe(400)
+
+  const room = await json<RoomView>(await request("/rooms", playerId, { ...settings, name: "Avatar room" }), 201)
+  await json<Profile>(await patchProfile({ name: "AvatarTester", avatar: "gengar" }))
+  const synced = await json<RoomSync>(await request(`/rooms/${room.id}/sync`, playerId, {}))
+  expect(synced.room.members[0].avatar).toBe("gengar")
+})
