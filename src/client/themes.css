@@ -100,7 +100,7 @@
 .theme-sample .brand-mark { width: 26px; height: 26px; }
 .room-heading .theme-trigger { display: none; }
 @media (max-width: 860px), (max-height: 599px) {
-  .room-playing .room-heading .theme-trigger { display: inline-flex; grid-column: 3; grid-row: 1; }
+  .room-playing .room-heading .theme-trigger { display: inline-flex; }
   .theme-trigger span { display: none; }
   .header-actions { gap: 0; }
 }

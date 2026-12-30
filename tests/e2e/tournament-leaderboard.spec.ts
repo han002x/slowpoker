@@ -67,6 +67,7 @@ test("nine players join a tournament room without layout overlap and view tourna
     await dialog.getByLabel("Game mode").selectOption("tournament")
     await dialog.getByRole("button", { name: "Create room" }).click()
 
+    await host.getByRole("button", { name: "Room details" }).click()
     const invitation = await host.getByLabel("Invitation address").inputValue()
     await Promise.all(guests.map(async ({ page }) => {
       await page.goto(invitation)
@@ -74,6 +75,7 @@ test("nine players join a tournament room without layout overlap and view tourna
       await expect(page.getByRole("heading", { name: "Nine-max SnG" })).toBeVisible()
     }))
     await expect(host.getByText("9 online", { exact: true })).toBeVisible()
+    await host.getByRole("button", { name: "Close room details" }).click()
 
     await expectClearTable(host)
 

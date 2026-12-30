@@ -60,6 +60,9 @@ export function Controls({
   busy,
   runout,
   decisionTimeMs,
+  canStart,
+  canStartDisabled,
+  onStart,
   onAction,
 }: {
   game: GameView
@@ -67,6 +70,9 @@ export function Controls({
   busy: boolean
   runout: RunoutPresentation
   decisionTimeMs: number | null
+  canStart?: boolean
+  canStartDisabled?: boolean
+  onStart?: () => void
   onAction: (action: PlayerAction) => void
 }) {
   const { legal, deadline, serverTime, phase } = game
@@ -120,7 +126,7 @@ export function Controls({
     pot={game.pot} blind={game.bigBlind} busy={busy} />
 
   return (
-    <section className={`surface controls controls-3d ${consoleTone}`} aria-label="Turn controls">
+    <section className={`stage-dock controls controls-3d ${consoleTone}`} aria-label="Turn controls">
       <div className="controls-heading">
         <div className="controls-title-row">
           {!runout.active && !result && !legal && actor && <Avatar player={actor} className="controls-actor-avatar" />}
@@ -130,20 +136,28 @@ export function Controls({
             </span>
           )}
           <h2>{heading}</h2>
+          {result && phase === "showdown" && <span className="muted result-note">The next hand starts automatically.</span>}
         </div>
-        {legal && you && <span className="stack-readout">Stack <strong>{chips.format(you.stack)}</strong></span>}
-        {clock}
+        <div className="controls-heading-meta">
+          {legal && you && <span className="stack-readout">Stack <strong>{chips.format(you.stack)}</strong></span>}
+          {phase === "completed" && canStart && onStart && (
+            <Button className="controls-start-btn" disabled={canStartDisabled} onClick={onStart}>
+              Start another game
+            </Button>
+          )}
+          {clock}
+        </div>
       </div>
 
-      {runout.active ? (
-        <div className="waiting-turn-row runout-status-row" aria-live="polite">
-          <span className="thinking-dots" aria-hidden="true">
-            <i /><i /><i />
-          </span>
-          <p className="muted">{runout.statusCaption ?? "Dealing the remaining board…"}</p>
-        </div>
-      ) : result ? (
-        <>
+      <div className={`controls-body${!legal && !result ? " controls-body-center" : ""}`}>
+        {runout.active ? (
+          <div className="waiting-turn-row runout-status-row" aria-live="polite">
+            <span className="thinking-dots" aria-hidden="true">
+              <i /><i /><i />
+            </span>
+            <p className="muted">{runout.statusCaption ?? "Dealing the remaining board…"}</p>
+          </div>
+        ) : result ? (
           <div className="result-list" aria-live="polite" tabIndex={result.awards.length > 1 ? 0 : undefined}>
             {result.awards.map(({ playerId: winnerId, chips: won, hand }) => {
               const winner = game.players.find((player) => player.id === winnerId)
@@ -168,72 +182,71 @@ export function Controls({
               )
             })}
           </div>
-          {phase === "showdown" && <p className="muted result-note">The next hand starts automatically.</p>}
-        </>
-      ) : legal ? (
-        <>
-          {!smallScreen && amounts}
-          <div className="action-buttons">
-            <Button
-              variant="danger"
-              className="btn-3d btn-3d-fold"
-              disabled={busy}
-              onClick={() => onAction({ type: "fold" })}
-            >
-              Fold
-            </Button>
-            <Button
-              variant="outline"
-              className="btn-3d btn-3d-call"
-              disabled={busy}
-              onClick={() => onAction({ type: legal.check ? "check" : "call" })}
-            >
-              {legal.check ? "Check" : `Call ${chips.format(legal.call)}`}
-            </Button>
-            {canSize && (smallScreen ? (
-              <Dialog.Root open={sizing} onOpenChange={setSizing}>
-                <Dialog.Trigger asChild>
-                  <Button className="btn-3d btn-3d-raise" disabled={busy}>Raise…</Button>
-                </Dialog.Trigger>
-                <Dialog.Portal>
-                  <Dialog.Overlay className="dialog-overlay raise-overlay" />
-                  <Dialog.Content className="dialog-content raise-sheet">
-                    <div className="controls-heading">
-                      <Dialog.Title>Raise to</Dialog.Title>
-                      {clock}
-                      <Dialog.Close asChild><Button variant="ghost">Cancel</Button></Dialog.Close>
-                    </div>
-                    {amounts}
-                    <Dialog.Description aria-live="polite">
-                      <span>Add {chips.format(cost)} chips</span>
-                      {you && <span>{chips.format(you.stack - cost)} left</span>}
-                    </Dialog.Description>
-                    {confirmation}
-                  </Dialog.Content>
-                </Dialog.Portal>
-              </Dialog.Root>
-            ) : confirmation)}
-            {!canSize && legal.allIn && (
+        ) : legal ? (
+          <>
+            {!smallScreen && amounts}
+            <div className="action-buttons">
               <Button
-                className="btn-3d btn-3d-allin-primary"
+                variant="danger"
+                className="btn-3d btn-3d-fold"
                 disabled={busy}
-                onClick={() => onAction({ type: "all_in" })}
+                onClick={() => onAction({ type: "fold" })}
               >
-                All in
+                Fold
               </Button>
-            )}
+              <Button
+                variant="outline"
+                className="btn-3d btn-3d-call"
+                disabled={busy}
+                onClick={() => onAction({ type: legal.check ? "check" : "call" })}
+              >
+                {legal.check ? "Check" : `Call ${chips.format(legal.call)}`}
+              </Button>
+              {canSize && (smallScreen ? (
+                <Dialog.Root open={sizing} onOpenChange={setSizing}>
+                  <Dialog.Trigger asChild>
+                    <Button className="btn-3d btn-3d-raise" disabled={busy}>Raise…</Button>
+                  </Dialog.Trigger>
+                  <Dialog.Portal>
+                    <Dialog.Overlay className="dialog-overlay raise-overlay" />
+                    <Dialog.Content className="dialog-content raise-sheet">
+                      <div className="controls-heading">
+                        <Dialog.Title>Raise to</Dialog.Title>
+                        {clock}
+                        <Dialog.Close asChild><Button variant="ghost">Cancel</Button></Dialog.Close>
+                      </div>
+                      {amounts}
+                      <Dialog.Description aria-live="polite">
+                        <span>Add {chips.format(cost)} chips</span>
+                        {you && <span>{chips.format(you.stack - cost)} left</span>}
+                      </Dialog.Description>
+                      {confirmation}
+                    </Dialog.Content>
+                  </Dialog.Portal>
+                </Dialog.Root>
+              ) : confirmation)}
+              {!canSize && legal.allIn && (
+                <Button
+                  className="btn-3d btn-3d-allin-primary"
+                  disabled={busy}
+                  onClick={() => onAction({ type: "all_in" })}
+                >
+                  All in
+                </Button>
+              )}
+            </div>
+          </>
+        ) : (
+          <div className="waiting-turn-row">
+            <span className="thinking-dots" aria-hidden="true">
+              <i /><i /><i />
+            </span>
+            <p className="muted">{game.clockPaused
+              ? "Blind clock paused until this player returns."
+              : "Wait for the next action."}</p>
           </div>
-        </>
-      ) : (
-        <div className="waiting-turn-row">
-          <span className="thinking-dots" aria-hidden="true">
-            <i /><i /><i />
-          </span>
-          <p className="muted">{game.clockPaused
-            ? "Blind clock paused until this player returns."
-            : "Wait for the next action."}</p>
-        </div>
-      )}
+        )}
+      </div>
     </section>
   )
 }
