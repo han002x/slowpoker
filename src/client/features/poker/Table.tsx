@@ -20,7 +20,7 @@ const positions: Record<number, [number, number][]> = {
   6: [[50, 86], [16, 74], [15, 27], [50, 15], [85, 27], [84, 74]],
   7: [[50, 86], [18, 77], [11, 48], [28, 16], [72, 16], [89, 48], [82, 77]],
   8: [[50, 86], [18, 77], [11, 48], [21, 18], [50, 14], [79, 18], [89, 48], [82, 77]],
-  9: [[50, 86], [18, 78], [10, 52], [17, 22], [38, 13], [62, 13], [83, 22], [90, 52], [82, 78]],
+  9: [[50, 86], [18, 82], [11, 50], [14, 20], [38, 14], [62, 14], [86, 20], [89, 50], [82, 82]],
 }
 
 const phaseNames = {
@@ -201,7 +201,7 @@ export const Table = memo(function Table({
         )}
       </div>
 
-      <div className="felt-area">
+      <div className="felt-area" data-seats={ordered.length}>
         <div className="table-scene" aria-hidden="true">
           <div className="table-3d">
             <div className="table-floor-shadow" />
@@ -282,6 +282,7 @@ export const Table = memo(function Table({
           const current = game?.players.find(({ id }) => id === player.id)
           const isYou = player.id === playerId
           const label = isYou ? "You" : player.name
+          const guestCode = label.match(/^Guest ([0-9A-F]{4})$/)?.[1]
           const active = game?.actor === player.seat
           const rawAward = game?.result?.awards.find((entry) => entry.playerId === player.id && entry.chips > 0)
           const award = runout.revealResult ? rawAward : undefined
@@ -366,7 +367,9 @@ export const Table = memo(function Table({
                 )}
                 <Avatar player={player} online={isYou || online.includes(player.id)} />
                 <div className="seat-copy">
-                  <strong title={player.name}>{label}</strong>
+                  <strong title={player.name}>
+                    {guestCode ? <><span className="guest-prefix">Guest </span>{guestCode}</> : label}
+                  </strong>
                   {displayStack !== undefined && <span className="seat-stack">{chips.format(displayStack)}</span>}
                   {current && current.streetChips > 0 && (
                     <span className="seat-bet" title="Street contribution" key={`${game?.phase}-${current.streetChips}`}>
