@@ -66,7 +66,7 @@ export const presetAvatars: readonly PresetAvatarDefinition[] = [
   { id: "lee-kuan-yew", name: "Lee Kuan Yew", shortName: "LKY", category: "leaders", suit: "♦", bg: "#133b2e" },
   { id: "lee-hsien-loong", name: "Lee Hsien Loong", shortName: "LHL", category: "leaders", suit: "♣", bg: "#15334a" },
   { id: "lawrence-wong", name: "Lawrence Wong", shortName: "L. Wong", category: "leaders", suit: "♥", bg: "#3b1a2e" },
-  { id: "k-j-u", name: "K** J*** U*", shortName: "K** J***", category: "leaders", suit: "♠", bg: "#25202b" },
+  { id: "k-j-u", name: "Kim", shortName: "Kim", category: "leaders", suit: "♠", bg: "#25202b" },
   // Iconic Pokémon
   { id: "slowpoke", name: "Slowpoke", shortName: "Slowpoke", category: "pokemon", suit: "♥", bg: "#143c32" },
   { id: "pikachu", name: "Pikachu", shortName: "Pikachu", category: "pokemon", suit: "♣", bg: "#49191c" },

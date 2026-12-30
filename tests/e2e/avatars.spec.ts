@@ -21,7 +21,7 @@ test("preset profile avatars filter by category, persist across reload, and rend
   await expect(page.getByRole("button", { name: "Lee Kuan Yew" })).toBeVisible()
   await expect(page.getByRole("button", { name: "Lee Hsien Loong" })).toBeVisible()
   await expect(page.getByRole("button", { name: "Lawrence Wong" })).toBeVisible()
-  await expect(page.getByRole("button", { name: "K** J*** U*" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Kim" })).toBeVisible()
 
   await tabs.getByRole("tab", { name: "Pokémon" }).click()
   await expect(options).toHaveCount(8)
