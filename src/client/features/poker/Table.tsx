@@ -1,6 +1,6 @@
 import { Volume2, VolumeX } from "lucide-react"
 import { memo } from "react"
-import type { CSSProperties } from "react"
+import type { CSSProperties, ReactNode } from "react"
 import type { PlayerAction } from "../../../game/types"
 import type { GameView, Member } from "../../../shared/contracts"
 import { PlayingCard } from "../../components/cards"
@@ -118,6 +118,7 @@ export const Table = memo(function Table({
   online,
   runout,
   decisionTimeMs,
+  footer,
 }: {
   game: GameView | null
   members: Member[]
@@ -125,6 +126,7 @@ export const Table = memo(function Table({
   online: string[]
   runout: RunoutPresentation
   decisionTimeMs: number
+  footer?: ReactNode
 }) {
   const [soundEnabled, toggleSound] = useSoundEnabled()
   const seats = game?.players ?? members
@@ -407,6 +409,7 @@ export const Table = memo(function Table({
           )
         })}
       </div>
+      {footer}
     </section>
   )
 })

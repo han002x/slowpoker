@@ -74,6 +74,8 @@ test("two players join, complete hands, reload and see persistent results", asyn
     await expect(host.getByTestId("opponent-seat").getByLabel("Hidden card")).toHaveCount(0)
     await expect(guest.getByRole("heading", { name: "Hand complete" })).toBeVisible()
     for (const page of [host, guest]) {
+      const isMobilePage = page === guest
+      if (isMobilePage) await page.getByRole("button", { name: "Room details" }).click()
       const history = page.getByRole("region", { name: "Action history" })
       await expect(history.getByRole("heading", { level: 3 })).toHaveText(["Hand 2", "Hand 1"])
       const secondHand = history.getByRole("list", { name: "Hand 2" }).getByRole("listitem")
@@ -81,6 +83,7 @@ test("two players join, complete hands, reload and see persistent results", asyn
       await expect(secondHand.first()).toContainText(/river.*Checked/)
       await expect(secondHand.last()).toContainText(/preflop.*Called 5/)
       await expect(history.getByRole("list", { name: "Hand 1" }).getByRole("listitem")).toContainText("Folded")
+      if (isMobilePage) await page.getByRole("button", { name: "Close room details" }).click()
     }
     expect(await guest.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 
@@ -189,10 +192,12 @@ test("a tournament waits for a disconnected player and records the return to pla
     await dialog.getByRole("checkbox", { name: /Idle mode/ }).check()
     expect(await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
     await dialog.getByRole("button", { name: "Create room" }).click()
+    await host.getByRole("button", { name: "Room details" }).click()
     await guest.goto(await host.getByLabel("Invitation address").inputValue())
     await guest.getByRole("button", { name: "Join room" }).click()
     await expect(guest.getByText("90s per player each hand")).toBeVisible()
     await expect(host.getByText("2 online")).toBeVisible()
+    await host.getByRole("button", { name: "Close room details" }).click()
     await host.getByRole("button", { name: "Start game" }).click()
     await expect(host.locator(".turn-clock")).toHaveText(/^\s*(?:8\d|90)s$/)
     await expect(guest.locator(".turn-clock")).toHaveText(/^\s*(?:8\d|90)s$/)
@@ -207,10 +212,12 @@ test("a tournament waits for a disconnected player and records the return to pla
     await expect(returning.getByText("Blinds 10 / 20")).toBeVisible()
     await expect(guest.getByText(/Tournament · Level 2/)).toBeVisible()
     await returning.reload()
+    await returning.getByRole("button", { name: "Room details" }).click()
     const history = returning.getByRole("region", { name: "Action history" })
     await expect(history.getByRole("listitem")).toHaveCount(2)
     await expect(history.getByRole("listitem").first()).toContainText("Folded")
     await expect(history.getByRole("listitem").last()).toContainText("Called 5")
+    await returning.getByRole("button", { name: "Close room details" }).click()
     expect(await returning.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   } finally {
     await Promise.all([hostContext.close(), guestContext.close()])
@@ -226,6 +233,7 @@ test("a mobile host raises and an invited player can correct a code and confirm 
     const dialog = host.getByRole("dialog")
     await dialog.getByLabel("Room name").fill("Friday night with a very long table name")
     await dialog.getByRole("button", { name: "Create room" }).click()
+    await host.getByRole("button", { name: "Room details" }).click()
     const invitation = await host.getByLabel("Invitation address").inputValue()
     await guest.goto(invitation)
     const code = guest.getByRole("textbox", { name: "Room code" })
@@ -241,6 +249,7 @@ test("a mobile host raises and an invited player can correct a code and confirm 
     await expect(guest.getByRole("alert")).toHaveCount(0)
     await join.click()
     await expect(host.getByText("2 online")).toBeVisible()
+    await host.getByRole("button", { name: "Close room details" }).click()
     await host.getByRole("button", { name: "Start game" }).click()
     const raise = host.getByRole("button", { name: "Raise…", exact: true })
     await expect(raise).toBeInViewport({ ratio: 1 })
@@ -267,6 +276,7 @@ test("a mobile host raises and an invited player can correct a code and confirm 
     await guest.getByRole("button", { name: "All in to 1,000" }).click()
     await expect(host.getByRole("button", { name: "Call 970" })).toBeVisible()
     await expect(host.getByRole("button", { name: "Raise…" })).toHaveCount(0)
+    await host.getByRole("button", { name: "Room details" }).click()
     await expect(host.getByRole("region", { name: "Action history" })).toContainText("All in 990")
   } finally {
     await Promise.all([host.close(), guest.close()])
