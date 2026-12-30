@@ -1,9 +1,10 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, spyOn, test } from "bun:test"
 import { legalActions } from "../src/game/betting"
-import { shuffledDeck } from "../src/game/deck"
+import { secureIndex, shuffledDeck } from "../src/game/deck"
 import { act, deal, tick, turnMs } from "../src/game/engine"
 import { compareRanks, evaluate } from "../src/game/evaluator"
 import { settlePots } from "../src/game/pots"
+import { ranks, suits } from "../src/game/types"
 import type { Card, GameState, HandPlayer, PlayerAction } from "../src/game/types"
 
 const blinds = { smallBlind: 5, bigBlind: 10 }
@@ -12,6 +13,35 @@ const seats = (...stacks: number[]) => stacks.map((stack, seat) => ({ id: String
 const actor = (state: GameState) => state.players.find((player) => player.seat === state.actor)!.id
 const play = (state: GameState, action: PlayerAction) => act(state, actor(state), action, 1).state
 const cards = (text: string) => text.split(" ") as Card[]
+
+describe("deck shuffling", () => {
+  test("rejects the first word in the incomplete block and accepts the last usable word", () => {
+    // The last 48 of the 2^32 possible words cannot be split evenly among 52 indices.
+    const words = [4_294_967_248, 4_294_967_247]
+    const randomValues = spyOn(crypto, "getRandomValues").mockImplementation((sample: ArrayBufferView | null) => {
+      if (!(sample instanceof Uint32Array) || !words.length) throw new Error("Unexpected random draw")
+      sample[0] = words.shift()!
+      return sample
+    })
+    try {
+      expect(secureIndex(52)).toBe(51)
+      expect(randomValues).toHaveBeenCalledTimes(2)
+    } finally {
+      randomValues.mockRestore()
+    }
+  })
+
+  test("shuffles all 52 cards with a shrinking range that includes the current index", () => {
+    const expected = suits.flatMap((suit) => ranks.map((rank): Card => `${rank}${suit}`))
+    const bounds: number[] = []
+    const shuffled = shuffledDeck((max) => {
+      bounds.push(max)
+      return bounds.length === 1 ? 0 : max - 1
+    })
+    expect(bounds).toEqual(Array.from({ length: 51 }, (_, i) => 52 - i))
+    expect(shuffled).toEqual(["As", ...expected.slice(1, -1), "2c"])
+  })
+})
 
 describe("hand evaluation", () => {
   test.each([
@@ -32,17 +62,19 @@ describe("hand evaluation", () => {
 })
 
 describe("game transitions", () => {
-  test("deals distinct cards, posts blinds and rotates the heads-up button", () => {
+  test("shuffles each hand, posts blinds and rotates the heads-up button", () => {
     const state = deal(seats(100, 100), blinds, 0, fixed)
-    expect(new Set(shuffledDeck(fixed)).size).toBe(52)
+    expect(state.players.map((player) => player.cards)).toEqual([cards("As Qs"), cards("2c Ks")])
     expect([state.dealer, state.smallBlindSeat, state.bigBlindSeat, state.actor]).toEqual([0, 0, 1, 0])
     expect(state.players.map((player) => player.stack)).toEqual([95, 90])
     const ended = play(state, { type: "fold" })
     expect(ended.result?.pot).toBe(10)
     expect(ended.result?.players.map((player) => player.net)).toEqual([-5, 5])
     expect(ended.result?.showdown).toBe(false)
-    const next = tick(ended, ended.deadline!, fixed).state
+    const next = tick(ended, ended.deadline!, (max) => max - 1).state
     expect([next.hand, next.dealer, next.actor]).toEqual([2, 1, 1])
+    expect(next.players.map((player) => player.cards)).toEqual([cards("As Qs"), cards("Ks Js")])
+    expect(next.deck).toHaveLength(48)
   })
 
   test("checks the big blind option, opens postflop left of the button and runs to showdown", () => {
@@ -58,6 +90,9 @@ describe("game transitions", () => {
         state = play(play(state, { type: "check" }), { type: "check" })
       }
     }
+    expect(state.board).toEqual(cards("8s 7s 6s 4s 2s"))
+    expect(state.deck).toHaveLength(38)
+    expect(new Set([...state.deck, ...state.board, ...state.players.flatMap((player) => player.cards)]).size).toBe(49)
     expect(state.players.reduce((sum, player) => sum + player.stack, 0)).toBe(300)
     expect(tick(state, state.deadline!, fixed).state.dealer).toBe(1)
   })
