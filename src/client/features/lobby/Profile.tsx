@@ -78,86 +78,91 @@ export default function Profile({ profile, onProfile }: {
   }
 
   return <main className="page inner-page profile-page">
-    <div className="page-heading"><span className="eyebrow"><UserRound size={16} /> Player profile</span>
-      <h1>{profile.name}</h1>
+    <div className="page-heading profile-heading">
+      <span className="eyebrow"><UserRound size={16} /> Player profile</span>
+      <div className="profile-title-row">
+        <Avatar player={{ name: profile.name, avatar }} className="profile-hero-avatar" />
+        <h1>{profile.name}</h1>
+      </div>
     </div>
     <ErrorText>{error}</ErrorText>
     {notice && <p className="status-text" role="status">{notice}</p>}
-    <div className="profile-dashboard">
-      <div className="profile-grid">
-        <section className="surface content-panel"><h2>Table identity</h2>
-          <form className="form-grid profile-identity" onSubmit={save} key={`${profile.id}:${profile.name}`}>
+    <div className="profile-layout">
+      <section className="surface content-panel profile-identity-panel">
+        <h2>Table identity</h2>
+        <form className="form-grid profile-identity" onSubmit={save} key={`${profile.id}:${profile.name}`}>
+          <div className="profile-name-row">
             <label>Display name<Input name="name" defaultValue={profile.name} required maxLength={24} /></label>
-            <fieldset className="avatar-picker">
-              <div className="avatar-picker-header">
-                <legend>Avatar</legend>
-                <span className="avatar-selection-badge" aria-live="polite">
-                  <Avatar player={{ name: profile.name, avatar }} />
-                  <span>{getAvatarLabel(avatar)}</span>
-                </span>
-              </div>
-              <div className="avatar-tabs" role="tablist" aria-label="Avatar categories">
-                {avatarCategoryTabs.map((tab) => (
-                  <button
-                    type="button"
-                    key={tab.id}
-                    role="tab"
-                    aria-selected={category === tab.id}
-                    className="avatar-tab"
-                    onClick={() => setCategory(tab.id)}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
-              </div>
-              <div className="avatar-options" role="tabpanel">
-                {visibleOptions.map((option) => (
-                  <button
-                    type="button"
-                    key={option.id}
-                    className="avatar-option"
-                    aria-label={option.label}
-                    title={option.label}
-                    aria-pressed={avatar === option.id}
-                    onClick={() => setAvatar(option.id)}
-                  >
-                    <Avatar player={{ name: profile.name, avatar: option.id }} />
-                    <span className="avatar-option-label">{option.shortLabel}</span>
-                  </button>
-                ))}
-              </div>
-            </fieldset>
             <Button type="submit" disabled={busy}>Save profile</Button>
-          </form>
-        </section>
-        <section className="surface content-panel"><h2>Your player ID</h2>
-          <p className="muted">Use Save ID to get a private recovery code. The public ID alone can’t restore your profile.</p>
-          <PlayerId publicId={playerId} />
-        </section>
-      </div>
-      {stats && <div className="profile-results">
-        <section className="surface content-panel results-panel"><h2>All-time results</h2>
+          </div>
+          <fieldset className="avatar-picker">
+            <div className="avatar-picker-header">
+              <legend>Avatar</legend>
+              <span className="avatar-selection-badge" aria-live="polite">
+                <Avatar player={{ name: profile.name, avatar }} />
+                <span>{getAvatarLabel(avatar)}</span>
+              </span>
+            </div>
+            <div className="avatar-tabs" role="tablist" aria-label="Avatar categories">
+              {avatarCategoryTabs.map((tab) => (
+                <button
+                  type="button"
+                  key={tab.id}
+                  role="tab"
+                  aria-selected={category === tab.id}
+                  className="avatar-tab"
+                  onClick={() => setCategory(tab.id)}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+            <div className="avatar-options" role="tabpanel">
+              {visibleOptions.map((option) => (
+                <button
+                  type="button"
+                  key={option.id}
+                  className="avatar-option"
+                  aria-label={option.label}
+                  title={option.label}
+                  aria-pressed={avatar === option.id}
+                  onClick={() => setAvatar(option.id)}
+                >
+                  <Avatar player={{ name: profile.name, avatar: option.id }} />
+                  <span className="avatar-option-label">{option.shortLabel}</span>
+                </button>
+              ))}
+            </div>
+          </fieldset>
+        </form>
+      </section>
+      <div className="profile-rail">
+        {stats && <section className="surface content-panel profile-stats-panel"><h2>All-time results</h2>
           <div className="stat-grid">
             <div><strong>{chips.format(stats.totals.handsPlayed)}</strong><span>Hands played</span></div>
             <div><strong>{chips.format(stats.totals.handsWon)}</strong><span>Hands won</span></div>
             <div><strong>{Math.round(stats.totals.winRate * 100)}%</strong><span>Win rate</span></div>
             <div><strong>{chips.format(stats.totals.netChips)}</strong><span>Net chips</span></div>
           </div>
+        </section>}
+        <section className="surface content-panel profile-id-panel"><h2>Your player ID</h2>
+          <p className="muted">Use Save ID to get a private recovery code. The public ID alone can’t restore your profile.</p>
+          <PlayerId publicId={playerId} />
         </section>
-        <section className="surface content-panel results-panel"><h2>Session results</h2>
-          {stats.sessions.length ? <div className="scroll-table" role="region" aria-label="Session results table" tabIndex={0}><table className="data-table session-table" role="table">
-            <thead role="rowgroup"><tr role="row">
-              <th scope="col" role="columnheader">Room</th><th scope="col" role="columnheader">Hands</th><th scope="col" role="columnheader">Won</th>
-              <th scope="col" role="columnheader">Stack</th><th scope="col" role="columnheader">Net chips</th>
-            </tr></thead>
-            <tbody role="rowgroup">{stats.sessions.map((row) => <tr role="row" key={row.gameId}>
-              <td role="cell"><strong>{row.roomName}</strong><small>{row.status === "playing" ? "In progress" : "Completed"} · {new Date(row.startedAt).toLocaleDateString()}</small></td>
-              <td role="cell" data-label="Hands">{row.handsPlayed}</td><td role="cell" data-label="Won">{row.handsWon}</td>
-              <td role="cell" data-label="Stack">{chips.format(row.stack)}</td><td role="cell" data-label="Net chips">{chips.format(row.netChips)}</td>
-            </tr>)}</tbody>
-          </table></div> : <p className="muted">Complete a hand to see your first session result.</p>}
-        </section>
-      </div>}
+      </div>
+      {stats && <section className="surface content-panel profile-sessions-panel"><h2>Session results</h2>
+        {stats.sessions.length ? <div className="scroll-table" role="region" aria-label="Session results table" tabIndex={0}><table className="data-table session-table" role="table">
+          <thead role="rowgroup"><tr role="row">
+            <th scope="col" role="columnheader">Room</th><th scope="col" role="columnheader">Hands</th><th scope="col" role="columnheader">Won</th>
+            <th scope="col" role="columnheader">Stack</th><th scope="col" role="columnheader">Net chips</th>
+          </tr></thead>
+          <tbody role="rowgroup">{stats.sessions.map((row) => <tr role="row" key={row.gameId}>
+            <td role="cell"><strong>{row.roomName}</strong><small>{row.status === "playing" ? "In progress" : "Completed"} · {new Date(row.startedAt).toLocaleDateString()}</small></td>
+            <td role="cell" data-label="Hands">{row.handsPlayed}</td><td role="cell" data-label="Won">{row.handsWon}</td>
+            <td role="cell" data-label="Stack">{chips.format(row.stack)}</td><td role="cell" data-label="Net chips">{chips.format(row.netChips)}</td>
+          </tr>)}</tbody>
+        </table></div> : <p className="muted">Complete a hand to see your first session result.</p>}
+      </section>}
     </div>
   </main>
 }
