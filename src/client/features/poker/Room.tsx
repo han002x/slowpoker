@@ -1,7 +1,6 @@
 import * as Dialog from "@radix-ui/react-dialog"
 import { Check, ChevronLeft, Clipboard, Clock3, Coins, History, Link2, PanelRight, Trophy, UsersRound, X } from "lucide-react"
 import { useEffect, useState, useSyncExternalStore } from "react"
-import { turnMs } from "../../../game/clocks"
 import { ActionHistoryPanel } from "./ActionHistoryPanel"
 import { ThemePicker } from "../../components/ThemePicker"
 import { Avatar, Button, ErrorText } from "../../components/ui"
@@ -50,7 +49,7 @@ export default function Room({ roomId, playerId }: { roomId: string; playerId: s
   const invitation = `${window.location.origin}/?join=${room.code}`
   const connected = room.members.filter((player) => player.id === playerId || online.includes(player.id)).length
   const interval = room.blindInterval === 1 ? room.blindMode.slice(0, -1) : `${room.blindInterval} ${room.blindMode}`
-  const decisionTimeMs = room.handTimeSeconds == null ? turnMs : room.handTimeSeconds * 1000
+  const decisionTimeMs = room.handTimeSeconds == null ? null : room.handTimeSeconds * 1000
   const playing = Boolean(game && game.phase !== "completed")
   const showTabs = Boolean(playing || (isMobile && game))
 
@@ -141,7 +140,6 @@ export default function Room({ roomId, playerId }: { roomId: string; playerId: s
       </section>
     </>
   )
-
   return <main className={`page inner-page room-page${playing ? " room-playing" : ""}`}>
     <div className="room-heading">
       <div className="page-heading">
@@ -152,8 +150,9 @@ export default function Room({ roomId, playerId }: { roomId: string; playerId: s
           {room.blindMode !== "fixed" && <span className="positive"><Trophy size={15} />
             Tournament{game?.blindLevel ? ` · Level ${game.blindLevel}` : ""} · Blinds double every {interval}
           </span>}
-          {room.handTimeSeconds != null && <span><Clock3 size={15} /> {room.handTimeSeconds}s per player each hand</span>}
-          {room.idleMode && <span className="positive">Idle mode</span>}
+          {room.handTimeSeconds != null
+            ? <span><Clock3 size={15} /> {room.handTimeSeconds}s per turn</span>
+            : <span><Clock3 size={15} /> Unlimited time</span>}
           <span><UsersRound size={15} /> {room.members.length}/{room.capacity} seated</span>
           {playing && connection !== "live" && <span role="status">{connection === "connecting" ? "Connecting…" : "Reconnecting…"}</span>}
         </p>

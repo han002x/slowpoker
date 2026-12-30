@@ -1,6 +1,5 @@
 import type { GameState, Seat, TableRules } from "./types"
 
-export const turnMs = 45_000
 const idleGraceMs = 10_000
 const heartbeatMs = 4_000
 
@@ -35,30 +34,37 @@ export function blindsForDeal(seats: Seat[], rules: TableRules, now: number, pre
   }
 }
 
-export function nextClockCheck(state: GameState, viewerId?: string): number | null {
-  const { idle, actor, deadline } = state
-  if (!idle || idle.remainingMs === 0 || actor === null) return deadline
-  if (state.players.some((player) => player.seat === actor && player.id === viewerId)) {
-    return deadline === null ? idle.seenAt : Math.min(deadline, idle.seenAt + heartbeatMs)
-  }
-  return deadline === null ? null : idle.seenAt + idleGraceMs
+export function isClockPaused(state: GameState): boolean {
+  if (!state.idle || state.actor === null) return false
+  return state.idle.paused ?? state.deadline === null
 }
 
-// Only authenticated contact from the actor confirms time spent deciding.
-// A missing heartbeat freezes both clocks at the last confirmed instant.
-export function syncTurn(state: GameState, now: number, viewerId?: string): GameState {
-  const { idle, deadline } = state
-  // An exhausted hand clock needs no heartbeat to resolve the next action.
-  if (!idle || idle.remainingMs === 0 || state.actor === null) return state
-  const present = state.players.some((player) => player.seat === state.actor && player.id === viewerId)
-  const paused = deadline === null || now - idle.seenAt >= idleGraceMs
-  if (!present) return paused && deadline !== null ? { ...state, deadline: null } : state
-  if (!paused && (now <= idle.seenAt || now >= deadline)) return state
+export function nextClockCheck(state: GameState, viewerId?: string): number | null {
+  const { idle, actor, deadline } = state
+  if (!idle || actor === null) return deadline
+  const paused = isClockPaused(state)
+  if (state.players.some((player) => player.seat === actor && player.id === viewerId)) {
+    return paused ? idle.seenAt : idle.seenAt + heartbeatMs
+  }
+  return paused ? null : idle.seenAt + idleGraceMs
+}
 
-  const next = { ...state, deadline: paused ? now + idle.remainingMs : deadline }
+// Only authenticated contact from the actor confirms active play in an unlimited-time timed-blind tournament.
+// A missing heartbeat freezes the blind clock at the last confirmed instant.
+export function syncTurn(state: GameState, now: number, viewerId?: string): GameState {
+  const { idle } = state
+  if (!idle || state.actor === null) return state
+  const present = state.players.some((player) => player.seat === state.actor && player.id === viewerId)
+  const wasPaused = isClockPaused(state)
+  const paused = wasPaused || now - idle.seenAt >= idleGraceMs
+  if (!present) {
+    return paused && !wasPaused ? { ...state, idle: { seenAt: idle.seenAt, paused: true } } : state
+  }
+  if (!paused && now <= idle.seenAt) return state
+
+  const next: GameState = { ...state, idle: { seenAt: now, paused: false } }
   if (paused && state.tournament?.unit === "minutes") {
     next.tournament = { ...state.tournament, startedAt: state.tournament.startedAt + now - idle.seenAt }
   }
-  next.idle = { seenAt: now, remainingMs: next.deadline - now }
   return next
 }
