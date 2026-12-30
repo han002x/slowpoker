@@ -6,6 +6,7 @@ const publicPlayerIdSchema = z.string().toUpperCase().regex(/^[0-9A-F]{8}$/)
 export const playerReferenceSchema = z.string().trim().pipe(z.union([idSchema, publicPlayerIdSchema]))
 export const versionSchema = z.number().int().nonnegative()
 export const roomCodeSchema = z.string().trim().toUpperCase().regex(/^[0-9A-F]{8}$/, "Enter an eight-character room code")
+export const maxHandTimeSeconds = 600
 export const roomSettingsSchema = z.object({
   name: z.string().trim().min(1).max(40),
   capacity: z.number().int().min(2).max(8),
@@ -15,6 +16,7 @@ export const roomSettingsSchema = z.object({
   blindMode: z.enum(["fixed", "hands", "minutes"]).default("fixed"),
   blindInterval: z.number().int().min(1).max(10_000).default(10),
   idleMode: z.boolean().default(false),
+  handTimeSeconds: z.number().int().min(1).max(maxHandTimeSeconds).nullable().default(null),
 }).refine(({ smallBlind, bigBlind, startingChips }) => smallBlind < bigBlind && bigBlind <= startingChips,
   "Use a small blind below the big blind, and a big blind within the starting stack")
 

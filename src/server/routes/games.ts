@@ -73,6 +73,7 @@ async function view(db: Database, roomId: string, row: Snapshot, id: string, now
     bigBlind, smallBlindSeat, bigBlindSeat, ...recent, legal,
     pot: state.result?.pot ?? state.players.reduce((sum, player) => sum + player.committed, 0),
     result: state.result && { pot: state.result.pot, awards: state.result.awards, showdown: state.result.showdown },
+    runout: state.runout ?? null,
     players: state.players.map((player) => {
       const profile = seated.find((member) => member.id === player.id)!
       const reveal = player.id === id || (state.result?.showdown && !player.folded)

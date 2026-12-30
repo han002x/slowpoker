@@ -1,5 +1,6 @@
-import { Check, ChevronLeft, Clipboard, Coins, History, Link2, Trophy, UsersRound } from "lucide-react"
+import { Check, ChevronLeft, Clipboard, Clock3, Coins, History, Link2, Trophy, UsersRound } from "lucide-react"
 import { useState } from "react"
+import { turnMs } from "../../../game/clocks"
 import { ActionHistoryPanel } from "./ActionHistoryPanel"
 import { ThemePicker } from "../../components/ThemePicker"
 import { Avatar, Button, ErrorText } from "../../components/ui"
@@ -8,9 +9,11 @@ import { navigate } from "../../lib/navigation"
 import { Controls } from "./Controls"
 import { Table } from "./Table"
 import { useRoom } from "./useRoom"
+import { useRunout } from "./useRunout"
 
 export default function Room({ roomId, playerId }: { roomId: string; playerId: string }) {
   const { room, game, error, online, connection, refresh, start, submit } = useRoom(roomId)
+  const runout = useRunout(game, playerId)
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState("")
   const [panel, setPanel] = useState<"players" | "invite" | null>(null)
@@ -33,6 +36,7 @@ export default function Room({ roomId, playerId }: { roomId: string; playerId: s
   const invitation = `${window.location.origin}/?join=${room.code}`
   const connected = room.members.filter((player) => player.id === playerId || online.includes(player.id)).length
   const interval = room.blindInterval === 1 ? room.blindMode.slice(0, -1) : `${room.blindInterval} ${room.blindMode}`
+  const decisionTimeMs = room.handTimeSeconds == null ? turnMs : room.handTimeSeconds * 1000
   const playing = game && game.phase !== "completed"
   return <main className={`page inner-page room-page${playing ? " room-playing" : ""}`}>
     <div className="room-heading">
@@ -44,6 +48,7 @@ export default function Room({ roomId, playerId }: { roomId: string; playerId: s
           {room.blindMode !== "fixed" && <span className="positive"><Trophy size={15} />
             Tournament{game?.blindLevel ? ` · Level ${game.blindLevel}` : ""} · Blinds double every {interval}
           </span>}
+          {room.handTimeSeconds != null && <span><Clock3 size={15} /> {room.handTimeSeconds}s per player each hand</span>}
           {room.idleMode && <span className="positive">Idle mode</span>}
           <span><UsersRound size={15} /> {room.members.length}/{room.capacity} seated</span>
           {playing && connection !== "live" && <span role="status">{connection === "connecting" ? "Connecting…" : "Reconnecting…"}</span>}
@@ -56,8 +61,8 @@ export default function Room({ roomId, playerId }: { roomId: string; playerId: s
     <ErrorText>{actionError || error}</ErrorText>
     <div className="room-grid">
       <div className="table-column">
-        <Table game={game} members={room.members} playerId={playerId} online={online} />
-        {game ? <Controls key={`${game.id}:${game.version}`} game={game} playerId={playerId} busy={busy}
+        <Table game={game} members={room.members} playerId={playerId} online={online} runout={runout} decisionTimeMs={decisionTimeMs} />
+        {game ? <Controls key={`${game.id}:${game.version}`} game={game} playerId={playerId} busy={busy} runout={runout} decisionTimeMs={decisionTimeMs}
           onAction={(action) => void perform(() => submit(game, action))} />
           : room.game ? <p className="muted" role="status">Loading the current hand…</p> : null}
         {canStart && <section className="surface controls">

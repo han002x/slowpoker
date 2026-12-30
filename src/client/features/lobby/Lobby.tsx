@@ -1,7 +1,8 @@
 import { ArrowRight, CirclePlus, Coins, KeyRound, Layers, LockKeyhole, UsersRound } from "lucide-react"
 import { useEffect, useState } from "react"
 import type { FormEvent } from "react"
-import { roomCodeSchema, roomSettingsSchema } from "../../../shared/schemas"
+import { turnMs } from "../../../game/clocks"
+import { maxHandTimeSeconds, roomCodeSchema, roomSettingsSchema } from "../../../shared/schemas"
 import type { RoomSummary, RoomView } from "../../../shared/contracts"
 import { Button, Dialog, ErrorText, Input } from "../../components/ui"
 import { api, formatError } from "../../lib/api"
@@ -52,6 +53,7 @@ export default function Lobby({ publicId, invite }: { publicId: string; invite?:
     setPending("create")
     setError("")
     const form = new FormData(event.currentTarget)
+    const handTime = form.get("handTimeSeconds")
     const parsed = roomSettingsSchema.safeParse({
       name: form.get("name"),
       capacity: Number(form.get("capacity")),
@@ -61,6 +63,7 @@ export default function Lobby({ publicId, invite }: { publicId: string; invite?:
       blindMode: tournament ? form.get("blindMode") : "fixed",
       blindInterval: tournament ? Number(form.get("blindInterval")) : undefined,
       idleMode: form.has("idleMode"),
+      handTimeSeconds: handTime ? Number(handTime) : null,
     })
     if (!parsed.success) {
       setError(parsed.error.issues[0].message)
@@ -185,6 +188,15 @@ export default function Lobby({ publicId, invite }: { publicId: string; invite?:
           </div>
           <p className="muted mode-note">New blinds take effect on the next deal.</p>
         </div>}
+        <div>
+          <label>Player time per hand (seconds)
+            <Input name="handTimeSeconds" type="number" min={1} max={maxHandTimeSeconds}
+              aria-describedby="hand-time-note" />
+          </label>
+          <p id="hand-time-note" className="mode-note">
+            Each player’s clock runs on their turns and resets each hand. Leave blank for {turnMs / 1000} seconds per turn.
+          </p>
+        </div>
         <label className="idle-option">
           <input type="checkbox" name="idleMode" />
           <span>Idle mode<small>Pause the clocks when the player whose turn it is leaves the table or switches tabs.</small></span>

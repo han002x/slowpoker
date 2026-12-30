@@ -35,22 +35,27 @@ function rankFive(cards: Card[]): number[] {
   return [0, ...values]
 }
 
-export function evaluate(cards: Card[]): { rank: number[]; name: string } {
+export function evaluate(cards: Card[]): { rank: number[]; name: string; cards: Card[] } {
   if (cards.length < 5 || cards.length > 7 || new Set(cards).size !== cards.length) {
     throw new Error("Expected five to seven distinct cards")
   }
   let best = [-1]
+  let bestCards: Card[] = []
   for (let a = 0; a < cards.length - 4; a++) {
     for (let b = a + 1; b < cards.length - 3; b++) {
       for (let c = b + 1; c < cards.length - 2; c++) {
         for (let d = c + 1; d < cards.length - 1; d++) {
           for (let e = d + 1; e < cards.length; e++) {
-            const rank = rankFive([cards[a], cards[b], cards[c], cards[d], cards[e]])
-            if (compareRanks(rank, best) > 0) best = rank
+            const combo: Card[] = [cards[a], cards[b], cards[c], cards[d], cards[e]]
+            const rank = rankFive(combo)
+            if (compareRanks(rank, best) > 0) {
+              best = rank
+              bestCards = combo
+            }
           }
         }
       }
     }
   }
-  return { rank: best, name: categories[best[0]] }
+  return { rank: best, name: categories[best[0]], cards: bestCards }
 }

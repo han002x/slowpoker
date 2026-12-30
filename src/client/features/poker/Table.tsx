@@ -1,12 +1,15 @@
+import { Volume2, VolumeX } from "lucide-react"
 import { memo } from "react"
 import type { CSSProperties } from "react"
-import { turnMs } from "../../../game/engine"
 import type { PlayerAction } from "../../../game/types"
 import type { GameView, Member } from "../../../shared/contracts"
 import { PlayingCard } from "../../components/cards"
+import type { RunoutCardMotion } from "../../components/cards"
 import { BlindToken, ChipStack, DealerPuck } from "../../components/chips"
 import { Avatar } from "../../components/ui"
 import { chips } from "../../lib/api"
+import { useSoundEnabled } from "../../lib/sound"
+import type { RunoutPresentation } from "./useRunout"
 
 const positions: Record<number, [number, number][]> = {
   1: [[50, 86]],
@@ -48,9 +51,9 @@ function shortActionTag(action: PlayerAction) {
   }
 }
 
-function SeatTimerRing({ deadline, serverTime }: { deadline: number; serverTime: number }) {
+function SeatTimerRing({ deadline, serverTime, durationMs }: { deadline: number; serverTime: number; durationMs: number }) {
   const remaining = Math.max(0, deadline - serverTime)
-  const ratio = Math.min(1, Math.max(0.02, remaining / turnMs))
+  const ratio = Math.min(1, Math.max(0.02, remaining / durationMs))
   return (
     <svg
       className="seat-timer-svg"
@@ -84,45 +87,88 @@ function SeatTimerRing({ deadline, serverTime }: { deadline: number; serverTime:
   )
 }
 
+function boardCardMotion(index: number, runout: RunoutPresentation): RunoutCardMotion | undefined {
+  if (!runout.active || !runout.from) return undefined
+  const dealtStart = runout.from === "preflop" ? 0 : runout.from === "flop" ? 3 : 4
+  if (index < dealtStart) return undefined
+  if (index <= 2) return "flop"
+  if (index === 3) {
+    if (runout.stage === "turn-hover") return "turn-hover"
+    return "turn-snap"
+  }
+  if (index === 4) {
+    if (runout.stage === "river-ready") return "river-ready"
+    if (runout.stage === "river-peel") return "river-peel"
+    if (runout.stage === "river-land") return "river-land"
+  }
+  return undefined
+}
+
+function wasDealtByRunout(index: number, game: GameView): boolean {
+  if (!game.runout) return false
+  const dealtStart = game.runout.from === "preflop" ? 0 : game.runout.from === "flop" ? 3 : 4
+  return index >= dealtStart
+}
+
 export const Table = memo(function Table({
   game,
   members,
   playerId,
   online,
+  runout,
+  decisionTimeMs,
 }: {
   game: GameView | null
   members: Member[]
   playerId: string
   online: string[]
+  runout: RunoutPresentation
+  decisionTimeMs: number
 }) {
+  const [soundEnabled, toggleSound] = useSoundEnabled()
   const seats = game?.players ?? members
   const ownSeat = seats.findIndex((player) => player.id === playerId)
   const ordered = ownSeat > 0 ? [...seats.slice(ownSeat), ...seats.slice(0, ownSeat)] : seats
   const layout = positions[ordered.length] ?? []
-  const phaseIndex = game
-    ? game.phase === "completed"
+  const displayPhase = game ? runout.displayPhase : null
+  const phaseIndex = displayPhase
+    ? displayPhase === "completed"
       ? streetSteps.length - 1
-      : streetSteps.indexOf(game.phase)
+      : streetSteps.indexOf(displayPhase)
     : -1
-  const aura = game?.result
-    ? "showdown"
-    : game?.legal
-      ? "your-turn"
-      : game
-        ? "live"
-        : "waiting"
+  const aura = runout.active
+    ? "runout"
+    : game?.result
+      ? "showdown"
+      : game?.legal
+        ? "your-turn"
+        : game
+          ? "live"
+          : "waiting"
+  const isRiverSqueeze = runout.active && (runout.stage === "river-ready" || runout.stage === "river-peel")
+  const isRiverLand = runout.active && runout.stage === "river-land"
+  const stageClass = [
+    "poker-stage",
+    "surface",
+    `stage-aura-${aura}`,
+    runout.active ? "stage-runout" : "",
+    isRiverSqueeze ? "stage-runout-river" : "",
+    isRiverLand ? "stage-runout-land" : "",
+  ].filter(Boolean).join(" ")
 
   return (
     <section
-      className={`poker-stage surface stage-aura-${aura}`}
-      data-phase={game?.phase ?? "waiting"}
+      className={stageClass}
+      data-phase={displayPhase ?? "waiting"}
+      data-runout-stage={runout.active ? runout.stage : undefined}
       aria-label="Poker table"
     >
       <div className="stage-spotlight" aria-hidden="true" />
+      <div className="stage-vignette" aria-hidden="true" />
       <div className="stage-heading">
         <span className="stage-label">
           <span className="live-dot" />
-          <span>{game ? phaseNames[game.phase] : "Waiting room"}</span>
+          <span>{game ? (runout.stageLabel ?? phaseNames[game.phase]) : "Waiting room"}</span>
         </span>
         {game && (
           <span className="street-progress" aria-hidden="true">
@@ -140,6 +186,16 @@ export const Table = memo(function Table({
               {chips.format(game.smallBlind)}/{chips.format(game.bigBlind)}
             </span>
             <span className="stage-hand">Hand {game.hand}</span>
+            <button
+              type="button"
+              className="stage-sound-toggle"
+              aria-label={soundEnabled ? "Mute table sound" : "Unmute table sound"}
+              aria-pressed={!soundEnabled}
+              title={soundEnabled ? "Mute table sound" : "Unmute table sound"}
+              onClick={toggleSound}
+            >
+              {soundEnabled ? <Volume2 size={14} /> : <VolumeX size={14} />}
+            </button>
           </span>
         )}
       </div>
@@ -154,7 +210,7 @@ export const Table = memo(function Table({
               <div className="table-dealer-shoe" />
             </div>
             <div className="felt">
-              <div className="felt-sweep" key={game ? `${game.hand}:${game.phase}` : "waiting"} />
+              <div className="felt-sweep" key={game ? `${game.hand}:${runout.displayPhase}:${runout.stage === "river-land" ? "land" : ""}` : "waiting"} />
               <div className="felt-inner" />
               <span className="felt-mark">♠</span>
             </div>
@@ -178,19 +234,37 @@ export const Table = memo(function Table({
                 </strong>
               </div>
               <div className="community" aria-label="Community cards">
-                {Array.from({ length: 5 }, (_, index) =>
-                  game.board[index] ? (
-                    <span className="card-slot card-slot-filled" key={game.board[index]}>
-                      <PlayingCard
-                        card={game.board[index]}
-                        index={game.board.length <= 3 ? index : 0}
-                        flip
-                      />
+                {Array.from({ length: 5 }, (_, index) => {
+                  const card = index < runout.visibleBoardCount ? game.board[index] : undefined
+                  const motion = card ? boardCardMotion(index, runout) : undefined
+                  const skipStandardFlip = Boolean(game.runout && !runout.active && wasDealtByRunout(index, game))
+                  const isRiverSlot = index === 4
+
+                  return (
+                    <span
+                      className={`card-slot${card ? " card-slot-filled" : ""}${isRiverSlot && isRiverSqueeze ? " card-slot-river-focus" : ""}`}
+                      key={card ?? `empty-${index}`}
+                    >
+                      {isRiverSlot && isRiverSqueeze && (
+                        <span className="river-broadcast-tag" aria-hidden="true">RIVER</span>
+                      )}
+                      {isRiverSlot && isRiverLand && (
+                        <span className="river-shockwave" aria-hidden="true" />
+                      )}
+                      {card ? (
+                        <PlayingCard
+                          card={card}
+                          index={motion === "flop" || game.board.length <= 3 ? index : 0}
+                          flip={!skipStandardFlip}
+                          runoutMotion={motion}
+                          highlighted={Boolean(runout.winningCards?.has(card))}
+                        />
+                      ) : (
+                        <span className="empty-card" aria-hidden="true" />
+                      )}
                     </span>
-                  ) : (
-                    <span className="empty-card" key={`empty-${index}`} aria-hidden="true" />
-                  ),
-                )}
+                  )
+                })}
               </div>
             </>
           ) : (
@@ -208,8 +282,13 @@ export const Table = memo(function Table({
           const isYou = player.id === playerId
           const label = isYou ? "You" : player.name
           const active = game?.actor === player.seat
-          const award = game?.result?.awards.find((entry) => entry.playerId === player.id && entry.chips > 0)
-          const isAllIn = Boolean(current && !current.folded && current.hasCards && current.stack === 0)
+          const rawAward = game?.result?.awards.find((entry) => entry.playerId === player.id && entry.chips > 0)
+          const award = runout.revealResult ? rawAward : undefined
+          const displayStack = current
+            ? (runout.active && rawAward ? Math.max(0, current.stack - rawAward.chips) : current.stack)
+            : undefined
+          const isAllIn = Boolean(current && !current.folded && current.hasCards && (displayStack ?? current.stack) === 0)
+          const equity = runout.equities?.get(player.id)
           const latestEvent = game && !game.result && !active
             ? game.actions.find(
                 (entry) =>
@@ -245,7 +324,7 @@ export const Table = memo(function Table({
           return (
             <div
               key={player.id}
-              className={`table-seat seat-depth-${depth}${isYou ? " seat-you" : ""}${active ? " seat-active" : ""}${current?.folded ? " seat-folded" : ""}${award ? " seat-winner" : ""}`}
+              className={`table-seat seat-depth-${depth}${isYou ? " seat-you" : ""}${active ? " seat-active" : ""}${current?.folded ? " seat-folded" : ""}${award ? " seat-winner" : ""}${equity ? " seat-contender" : ""}`}
               data-bet-dir={betDir}
               style={{ "--left": `${left}%`, "--top": `${top}%` } as CSSProperties}
               data-testid={isYou ? "your-seat" : "opponent-seat"}
@@ -263,7 +342,7 @@ export const Table = memo(function Table({
                         size={isYou ? "hero" : "small"}
                         index={cardIndex}
                         flip
-                        highlighted={Boolean(award)}
+                        highlighted={Boolean(award && (!runout.winningCards || runout.winningCards.has(card)))}
                       />
                     ))
                   ) : (
@@ -281,12 +360,13 @@ export const Table = memo(function Table({
                     key={`${game.version}:${game.deadline}`}
                     deadline={game.deadline}
                     serverTime={game.serverTime}
+                    durationMs={decisionTimeMs}
                   />
                 )}
                 <Avatar player={player} online={isYou || online.includes(player.id)} />
                 <div className="seat-copy">
                   <strong title={player.name}>{label}</strong>
-                  {current && <span className="seat-stack">{chips.format(current.stack)}</span>}
+                  {displayStack !== undefined && <span className="seat-stack">{chips.format(displayStack)}</span>}
                   {current && current.streetChips > 0 && (
                     <span className="seat-bet" title="Street contribution" key={`${game?.phase}-${current.streetChips}`}>
                       <ChipStack amount={current.streetChips} size="sm" maxChips={4} />
@@ -298,11 +378,25 @@ export const Table = memo(function Table({
                 {game?.dealer === player.seat && <DealerPuck />}
                 {showSb && <BlindToken kind="SB" />}
                 {showBb && <BlindToken kind="BB" />}
-                {callout && (
+                {equity ? (
+                  <span
+                    className={`seat-callout seat-equity ${equity.ahead ? "seat-equity-ahead" : "seat-equity-behind"}`}
+                    data-testid="seat-equity"
+                    aria-label={`Win odds ${equity.pct}%${equity.outsLabel ? `, ${equity.outsLabel}` : ""}`}
+                  >
+                    <span className="seat-equity-pct">{equity.pct}%</span>
+                    {equity.outsLabel && <span className="seat-equity-outs">· {equity.outsLabel}</span>}
+                    <i
+                      className="seat-equity-bar"
+                      aria-hidden="true"
+                      style={{ "--eq-pct": `${equity.pct}%` } as CSSProperties}
+                    />
+                  </span>
+                ) : callout ? (
                   <span className={`seat-callout seat-callout-${callout.tone}`} aria-hidden="true">
                     {callout.text}
                   </span>
-                )}
+                ) : null}
               </div>
 
             </div>
