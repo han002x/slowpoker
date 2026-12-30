@@ -187,12 +187,12 @@ export default function Lobby({ publicId, invite }: { publicId: string; invite?:
           <p className="muted mode-note">New blinds take effect on the next deal.</p>
         </div>}
         <div className="hand-time-field">
-          <label>Player time per hand (seconds)
+          <label>Player time per turn (seconds)
             <Input name="handTimeSeconds" type="number" min={1} max={maxHandTimeSeconds}
               placeholder="Unlimited" aria-describedby="hand-time-note" />
           </label>
           <p id="hand-time-note" className="mode-note">
-            Leave blank for unlimited time. When set, clocks run on your turns and reset each hand.
+            Leave blank for unlimited time. When set, each player gets a fresh clock on every turn.
           </p>
         </div>
         <ErrorText>{error}</ErrorText>

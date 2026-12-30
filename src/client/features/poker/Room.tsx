@@ -48,7 +48,7 @@ export default function Room({ roomId, playerId }: { roomId: string; playerId: s
             Tournament{game?.blindLevel ? ` · Level ${game.blindLevel}` : ""} · Blinds double every {interval}
           </span>}
           {room.handTimeSeconds != null
-            ? <span><Clock3 size={15} /> {room.handTimeSeconds}s per player each hand</span>
+            ? <span><Clock3 size={15} /> {room.handTimeSeconds}s per turn</span>
             : <span><Clock3 size={15} /> Unlimited time</span>}
           <span><UsersRound size={15} /> {room.members.length}/{room.capacity} seated</span>
           {playing && connection !== "live" && <span role="status">{connection === "connecting" ? "Connecting…" : "Reconnecting…"}</span>}

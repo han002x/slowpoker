@@ -168,7 +168,7 @@ test("private room, concurrent actions, idempotency, deadlines, snapshots, and r
   expect(JSON.stringify(updated)).not.toMatch(/"cards"|"deck"|"snapshot"/)
 })
 
-test("room hand clocks persist across turns and refill on the next deal", async () => {
+test("room turn clocks reset on every action, including after a timeout check", async () => {
   const [owner, opponent] = await Promise.all([createPlayer(), createPlayer()])
   for (const handTimeSeconds of [0, 1.5, 601]) {
     expect((await request("/rooms", owner, { ...settings, handTimeSeconds })).status).toBe(400)
@@ -190,17 +190,32 @@ test("room hand clocks persist across turns and refill on the next deal", async 
   expect(called.deadline).toBe(now + 10_000)
   now += 3_000
   const flop = await submit(opponent, called.version, { type: "check" })
-  expect(flop).toMatchObject({ phase: "flop", actor: 1, deadline: now + 7_000 })
+  expect(flop).toMatchObject({ phase: "flop", actor: 1, deadline: now + 10_000 })
 
-  now += 7_000
+  now += 10_000
   expect((await request(`${path}/actions`, opponent, {
     id: crypto.randomUUID(), version: flop.version, action: { type: "check" },
   })).status).toBe(409)
   const timedOut = await view()
-  expect(timedOut.deadline).toBe(now + 8_000)
+  expect(timedOut.deadline).toBe(now + 10_000)
   expect(timedOut.actions[0]).toMatchObject({ automatic: true, playerId: opponent, action: { type: "check" } })
-  const raised = await submit(owner, timedOut.version, { type: "raise", amount: 10 })
-  expect(raised.deadline).toBe(now)
+
+  // Opponent receives a fresh 10s turn clock on subsequent actions rather than timing out immediately.
+  const turn = await submit(owner, timedOut.version, { type: "check" })
+  expect(turn).toMatchObject({ phase: "turn", actor: 1, deadline: now + 10_000 })
+  now += 2_000
+  const bet = await submit(opponent, turn.version, { type: "raise", amount: 10 })
+  expect(bet).toMatchObject({ phase: "turn", actor: 0, deadline: now + 10_000 })
+  const river = await submit(owner, bet.version, { type: "call" })
+  expect(river).toMatchObject({ phase: "river", actor: 1, deadline: now + 10_000 })
+
+  now += 10_000
+  const riverTimedOut = await view()
+  expect(riverTimedOut.actions[0]).toMatchObject({ automatic: true, playerId: opponent, action: { type: "check" } })
+  const raised = await submit(owner, riverTimedOut.version, { type: "raise", amount: 10 })
+  expect(raised).toMatchObject({ phase: "river", actor: 1, deadline: now + 10_000 })
+  expect((await view()).phase).toBe("river")
+  now += 10_000
   const result = await view()
   expect(result).toMatchObject({ phase: "showdown", deadline: now + showdownMs })
   expect(result.actions[0]).toMatchObject({ automatic: true, playerId: opponent, action: { type: "fold" } })
