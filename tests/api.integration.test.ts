@@ -540,14 +540,16 @@ test("profile accepts all preset and monogram avatars and rejects unknown ids", 
       body: JSON.stringify(payload),
     })
 
-  for (const avatar of ["phil-hellmuth", "barack-obama", "slowpoke", "gold"] as const) {
+  for (const avatar of ["nik-airball", "lee-kuan-yew", "k-j-u", "slowpoke", "gold"] as const) {
     const updated = await json<Profile>(await patchProfile({ name: "AvatarTester", avatar }))
     expect(updated.avatar).toBe(avatar)
     const fetched = await json<Profile>(await request("/profile", playerId))
     expect(fetched.avatar).toBe(avatar)
   }
 
-  expect((await patchProfile({ name: "AvatarTester", avatar: "not-a-real-avatar" })).status).toBe(400)
+  for (const removedOrInvalid of ["not-a-real-avatar", "narendra-modi", "brad-owen"]) {
+    expect((await patchProfile({ name: "AvatarTester", avatar: removedOrInvalid })).status).toBe(400)
+  }
 
   const room = await json<RoomView>(await request("/rooms", playerId, { ...settings, name: "Avatar room" }), 201)
   await json<Profile>(await patchProfile({ name: "AvatarTester", avatar: "gengar" }))

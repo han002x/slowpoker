@@ -4,9 +4,9 @@ alter table public.profiles
     avatar in (
       'jade', 'indigo', 'gold', 'rose', 'sky', 'plum',
       'phil-hellmuth', 'doyle-brunson', 'daniel-negreanu', 'phil-ivey',
-      'brad-owen', 'tom-dwan', 'maria-ho', 'rampage',
-      'barack-obama', 'donald-trump', 'xi-jinping', 'narendra-modi',
-      'emmanuel-macron', 'volodymyr-zelenskyy', 'angela-merkel', 'vladimir-putin',
+      'tom-dwan', 'garrett-adelstein', 'patrik-antonius', 'nik-airball',
+      'barack-obama', 'donald-trump', 'xi-jinping', 'vladimir-putin',
+      'lee-kuan-yew', 'lee-hsien-loong', 'lawrence-wong', 'k-j-u',
       'slowpoke', 'pikachu', 'gengar', 'snorlax',
       'charizard', 'psyduck', 'eevee', 'mewtwo'
     )

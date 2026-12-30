@@ -142,35 +142,6 @@ function renderPortrait(id: PresetAvatarId, hatchUrl: string): ReactNode {
         <path d="M42 64.5 Q50 63.5 58 64.5" fill="none" stroke={INK} strokeWidth={2.4} strokeLinecap="round" />
       </>
 
-    case "brad-owen":
-      return <>
-        {/* Hoodie + Subtle Lapel Mic */}
-        <path d="M15 102 C18 82 32 76 50 76 C68 76 82 82 85 102 Z" fill={DARK_MID} {...LINE} />
-        <path d="M40 77 L50 93 L60 77 Z" fill={DARK} {...THIN} />
-        <rect x={57} y={84} width={4.5} height={6} rx={1.5} fill={GOLD} {...THIN} />
-        <rect x={43} y={68} width={14} height={11} rx={4} fill={SKIN_WARM} {...THIN} />
-        <ellipse cx={30} cy={52} rx={4} ry={6} fill={SKIN_WARM} {...THIN} />
-        <ellipse cx={70} cy={52} rx={4} ry={6} fill={SKIN_WARM} {...THIN} />
-        {/* Face */}
-        <path d="M31 37 C31 27 69 27 69 37 L68 58 C67 69 59 76 50 76 C41 76 33 69 32 58 Z" fill={SKIN_LIGHT} {...LINE} />
-        {/* Full Neatly Trimmed Beard */}
-        <path d="M32 53 C32 68 40 77 50 77 C60 77 68 68 68 53 L64 54 C63 62 59 66 50 66 C41 66 37 62 36 54 Z" fill="#3a2c22" {...LINE} />
-        <path d="M41 62 Q50 59 59 62" fill="none" stroke="#3a2c22" strokeWidth={3.2} strokeLinecap="round" />
-        {/* Knit Vlogger Beanie */}
-        <path d="M28 38 C28 19 37 14 50 14 C63 14 72 19 72 38 Z" fill={DARK} {...LINE} />
-        <rect x={26} y={31} width={48} height={9} rx={4} fill={DARK_MID} {...LINE} />
-        <line x1={35} y1={32} x2={35} y2={39} stroke={GOLD} strokeWidth={1} opacity={0.45} />
-        <line x1={43} y1={32} x2={43} y2={39} stroke={GOLD} strokeWidth={1} opacity={0.45} />
-        <line x1={57} y1={32} x2={57} y2={39} stroke={GOLD} strokeWidth={1} opacity={0.45} />
-        <line x1={65} y1={32} x2={65} y2={39} stroke={GOLD} strokeWidth={1} opacity={0.45} />
-        {/* Friendly Composed Eyes & Smirk */}
-        <path d="M36 46 Q41 44 46 46 M54 46 Q59 44 64 46" fill="none" stroke={INK} strokeWidth={2.2} strokeLinecap="round" />
-        <circle cx={41.5} cy={50} r={2.3} fill={INK} />
-        <circle cx={58.5} cy={50} r={2.3} fill={INK} />
-        <path d="M50 50 L48.5 56.5 Q50 58 52 56.5" fill="none" {...THIN} />
-        <path d="M43 65 Q50 68.5 57 64.5" fill="none" stroke={CREAM} strokeWidth={2.1} strokeLinecap="round" />
-      </>
-
     case "tom-dwan":
       return <>
         {/* Relaxed Open-Collar Dark Shirt */}
@@ -197,55 +168,84 @@ function renderPortrait(id: PresetAvatarId, hatchUrl: string): ReactNode {
         <path d="M43 65 Q50 64 57 65.5" fill="none" stroke={INK} strokeWidth={2.2} strokeLinecap="round" />
       </>
 
-    case "maria-ho":
+    case "garrett-adelstein":
       return <>
-        {/* Back Flowing Dark Glossy Waves */}
-        <path d="M21 50 C20 22 34 16 50 16 C66 16 80 22 79 50 C79 65 82 76 80 86 L20 86 C18 76 21 65 21 50 Z" fill="#231c1a" {...LINE} />
-        <path d="M24 54 Q26 68 23 80 M76 54 Q74 68 77 80" fill="none" stroke="#4f3b33" strokeWidth={1.6} strokeLinecap="round" />
-        {/* Tailored Crimson-Burgundy Blazer + Gold Lapel Pin */}
-        <path d="M16 102 C19 82 33 76 50 76 C67 76 81 82 84 102 Z" fill="#6b2235" {...LINE} />
-        <polygon points="40,77 50,97 60,77" fill={CREAM} {...THIN} />
-        <circle cx={65} cy={88} r={3.2} fill={GOLD} {...THIN} />
-        <rect x={44} y={67} width={12} height={11} rx={3} fill={SKIN_WARM} {...THIN} />
-        {/* Sculpted Face */}
-        <path d="M33 37 C33 27 67 27 67 37 L65 57 C64 67 57 74 50 74 C43 74 36 67 35 57 Z" fill={SKIN_LIGHT} {...LINE} />
-        {/* Side-Swept Glossy Hair */}
-        <path d="M29 44 C31 24 44 20 60 22 C68 24 72 34 71 45 C65 34 55 30 43 32 C36 33 32 38 29 44 Z" fill="#231c1a" {...LINE} />
-        <path d="M39 24 Q51 22 62 28" fill="none" stroke={GOLD} strokeWidth={1.5} opacity={0.5} strokeLinecap="round" />
-        {/* Poised Expressive Eyes & Warm Smile */}
-        <path d="M36 44 Q41 41.5 46 44 M54 44 Q59 41.5 64 44" fill="none" stroke={INK} strokeWidth={2} strokeLinecap="round" />
-        <path d="M36 49 Q41 46 46 49.5 Q41 51.5 36 49 Z" fill="#ffffff" {...THIN} />
-        <path d="M64 49 Q59 46 54 49.5 Q59 51.5 64 49 Z" fill="#ffffff" {...THIN} />
-        <circle cx={41.5} cy={49} r={2} fill={INK} />
-        <circle cx={58.5} cy={49} r={2} fill={INK} />
-        <path d="M50 50 L49 56.5 L51.5 56.5" fill="none" {...THIN} />
-        <path d="M41.5 62.5 Q50 68.5 58.5 62.5" fill="none" stroke={RED} strokeWidth={2.5} strokeLinecap="round" />
-        <path d="M44 63.5 Q50 66.5 56 63.5" fill="#ffffff" opacity={0.9} />
+        {/* Fitted Dark Athletic Quarter-Zip */}
+        <path d="M13 102 C16 81 31 76 50 76 C69 76 84 81 87 102 Z" fill={DARK} {...LINE} />
+        <path d="M39 76 L39 85 Q50 89 61 85 L61 76" fill={DARK_MID} {...THIN} />
+        <line x1={50} y1={84} x2={50} y2={98} stroke={GOLD} strokeWidth={1.8} strokeLinecap="round" />
+        <rect x={42} y={67} width={16} height={12} rx={4} fill={SKIN_WARM} {...THIN} />
+        <ellipse cx={30} cy={52} rx={4} ry={6} fill={SKIN_WARM} {...THIN} />
+        <ellipse cx={70} cy={52} rx={4} ry={6} fill={SKIN_WARM} {...THIN} />
+        {/* Chiseled Athletic Jawline */}
+        <path d="M31 37 C31 26 69 26 69 37 L67 59 C66 69 58 75 50 75 C42 75 34 69 33 59 Z" fill={SKIN_LIGHT} {...LINE} />
+        <path d="M55 37 L69 37 L67 59 C66 68 58 74 51 74 Z" fill={hatchUrl} opacity={0.22} />
+        {/* Light Rugged Beard Stubble */}
+        <path d="M33 55 C34 68 41 75 50 75 C59 75 66 68 67 55 L63 56 C62 63 57 67 50 67 C43 67 38 63 37 56 Z" fill="#3a2f28" opacity={0.42} />
+        {/* Thick Swept Dark Hair */}
+        <path d="M28 43 C26 24 35 15 51 15 C66 15 74 23 72 42 C68 32 61 28 50 29 C40 30 33 34 28 43 Z" fill="#2c221c" {...LINE} />
+        <path d="M37 22 Q50 18 64 23" fill="none" stroke={GOLD} strokeWidth={1.3} opacity={0.35} strokeLinecap="round" />
+        {/* Intense Focused High-Stakes Stare & Calm Smirk */}
+        <path d="M35 44.5 L46 46 M65 44.5 L54 46" stroke={INK} strokeWidth={2.5} strokeLinecap="round" />
+        <circle cx={41.5} cy={49.5} r={2.3} fill={INK} />
+        <circle cx={58.5} cy={49.5} r={2.3} fill={INK} />
+        <circle cx={42.2} cy={48.8} r={0.8} fill="#fff" />
+        <circle cx={59.2} cy={48.8} r={0.8} fill="#fff" />
+        <path d="M50 49 L48.5 57 L52 57" fill="none" {...THIN} />
+        <path d="M42.5 64 Q50 67 58 63.5" fill="none" stroke={INK} strokeWidth={2.2} strokeLinecap="round" />
       </>
 
-    case "rampage":
+    case "patrik-antonius":
       return <>
-        {/* Streetwear Hoodie + Gold Ace Badge */}
+        {/* Sleek Unbuttoned Dark Designer Blazer & Collar */}
         <path d="M15 102 C18 82 32 76 50 76 C68 76 82 82 85 102 Z" fill={DARK} {...LINE} />
-        <path d="M39 77 Q50 86 61 77" fill="none" stroke={GOLD} strokeWidth={2} />
-        <rect x={63} y={84} width={9} height={11} rx={1.8} fill={CREAM} {...THIN} />
-        <text x={67.5} y={92.5} textAnchor="middle" fontSize={7.5} fontWeight={800} fill={INK}>A</text>
-        <rect x={43} y={68} width={14} height={11} rx={4} fill={SKIN_WARM} {...THIN} />
-        <ellipse cx={31} cy={52} rx={4} ry={5.8} fill={SKIN_WARM} {...THIN} />
-        <ellipse cx={69} cy={52} rx={4} ry={5.8} fill={SKIN_WARM} {...THIN} />
-        {/* Face */}
-        <path d="M32 37 C32 26 68 26 68 37 L67 57 C66 68 58 75 50 75 C42 75 34 68 33 57 Z" fill={SKIN_LIGHT} {...LINE} />
-        {/* Textured Modern Spiky Hair */}
-        <path d="M29 42 C27 28 32 19 40 20 L44 14 L50 19 L57 14 L61 20 C68 20 73 28 71 42 C67 33 60 30 50 30 C40 30 33 33 29 42 Z" fill={DARK} {...LINE} />
-        {/* Sleek Rectangular Glasses */}
-        <rect x={33} y={44.5} width={14.5} height={10} rx={2.8} fill="#ffffff" fillOpacity={0.22} stroke={INK} strokeWidth={2.2} />
-        <rect x={52.5} y={44.5} width={14.5} height={10} rx={2.8} fill="#ffffff" fillOpacity={0.22} stroke={INK} strokeWidth={2.2} />
-        <line x1={47.5} y1={48.5} x2={52.5} y2={48.5} stroke={INK} strokeWidth={2.2} />
-        <circle cx={40.5} cy={49.5} r={2.2} fill={INK} />
-        <circle cx={59.5} cy={49.5} r={2.2} fill={INK} />
-        <path d="M50 51 L48.8 56.8 L51.5 56.8" fill="none" {...THIN} />
-        {/* Energetic Wide Grin */}
-        <path d="M39 61 Q50 71 61 61 Z" fill="#ffffff" {...THIN} />
+        <path d="M40 76 L50 96 L60 76 Z" fill={SKIN_WARM} {...THIN} />
+        <path d="M35 77 L46 95 L41 76 Z M65 77 L54 95 L59 76 Z" fill={DARK_MID} {...THIN} />
+        {/* Medium-Long Swept Scandinavian Hair (Back Sides) */}
+        <path d="M25 46 C24 22 35 15 50 15 C65 15 76 22 75 46 C75 56 72 64 68 67 L32 67 C28 64 25 56 25 46 Z" fill="#8c6943" {...LINE} />
+        <rect x={43} y={67} width={14} height={12} rx={4} fill={SKIN_WARM} {...THIN} />
+        {/* Sharp Chiseled Cheekbones */}
+        <path d="M32 37 C32 26 68 26 68 37 L66 58 C64 69 57 75 50 75 C43 75 36 69 34 58 Z" fill={SKIN_LIGHT} {...LINE} />
+        <path d="M55 37 L68 37 L66 58 C64 68 57 74 51 74 Z" fill={hatchUrl} opacity={0.24} />
+        {/* Slick Swept-Back Golden-Brown Hair */}
+        <path d="M28 44 C27 25 36 16 50 16 C64 16 73 25 72 44 C68 33 60 28 50 28 C40 28 32 33 28 44 Z" fill="#a67e4f" {...LINE} />
+        <path d="M35 24 Q50 19 65 24 M38 28 Q50 24 62 28" fill="none" stroke={GOLD} strokeWidth={1.4} opacity={0.55} strokeLinecap="round" />
+        {/* Piercing Cool Steel-Blue Nordic Stare */}
+        <path d="M35 45 L46 46.5 M65 45 L54 46.5" stroke="#5e452b" strokeWidth={2.4} strokeLinecap="round" />
+        <ellipse cx={41.5} cy={50} rx={3.8} ry={2.1} fill="#d9eef7" {...THIN} />
+        <ellipse cx={58.5} cy={50} rx={3.8} ry={2.1} fill="#d9eef7" {...THIN} />
+        <circle cx={41.5} cy={50} r={1.8} fill="#2d648a" />
+        <circle cx={58.5} cy={50} r={1.8} fill="#2d648a" />
+        <circle cx={41.5} cy={50} r={0.9} fill={INK} />
+        <circle cx={58.5} cy={50} r={0.9} fill={INK} />
+        <path d="M50 49 L48.5 57.5 L51.8 57.5" fill="none" {...THIN} />
+        <line x1={43} y1={64.5} x2={57} y2={64.5} stroke={INK} strokeWidth={2.2} strokeLinecap="round" />
+      </>
+
+    case "nik-airball":
+      return <>
+        {/* Dark Open-Collar Shirt + Iconic Chunky Gold Chain */}
+        <path d="M13 102 C16 81 31 76 50 76 C69 76 84 81 87 102 Z" fill={DARK} {...LINE} />
+        <polygon points="38,76 50,97 62,76" fill={SKIN_TAN} {...THIN} />
+        <path d="M37 82 Q50 96 63 82" fill="none" stroke={GOLD} strokeWidth={3.6} strokeLinecap="round" />
+        <path d="M37 82 Q50 96 63 82" fill="none" stroke={INK} strokeWidth={1.1} strokeDasharray="2 2.5" />
+        <rect x={42} y={68} width={16} height={10} rx={4} fill={SKIN_TAN} {...THIN} />
+        <ellipse cx={29} cy={52} rx={4.2} ry={6} fill={SKIN_TAN} {...THIN} />
+        <ellipse cx={71} cy={52} rx={4.2} ry={6} fill={SKIN_TAN} {...THIN} />
+        {/* Broad Face */}
+        <path d="M30 37 C30 26 70 26 70 37 L69 58 C68 70 60 77 50 77 C40 77 32 70 31 58 Z" fill={SKIN_TAN} {...LINE} />
+        {/* Thick Manicured Full Black Beard */}
+        <path d="M31 52 C31 70 40 79 50 79 C60 79 69 70 69 52 L65 54 C64 63 59 67 50 67 C41 67 36 63 35 54 Z" fill={DARK} {...LINE} />
+        <path d="M39 61 Q50 58 61 61" fill="none" stroke={DARK} strokeWidth={3.2} strokeLinecap="round" />
+        {/* Voluminous Sculpted Dark Hair */}
+        <path d="M27 42 C25 22 35 13 50 13 C65 13 75 22 73 42 C68 31 61 28 50 28 C39 28 32 31 27 42 Z" fill={DARK} {...LINE} />
+        {/* Flashy Gold-Rimmed Designer Shades */}
+        <rect x={31} y={44} width={17} height={11} rx={3.5} fill={DARK} stroke={GOLD} strokeWidth={2.1} />
+        <rect x={52} y={44} width={17} height={11} rx={3.5} fill={DARK} stroke={GOLD} strokeWidth={2.1} />
+        <line x1={48} y1={48} x2={52} y2={48} stroke={GOLD} strokeWidth={2.2} />
+        <path d="M34 52 L40 46 L43 46 L36.5 53 Z M55 52 L61 46 L64 46 L57.5 53 Z" fill={GOLD} opacity={0.62} />
+        {/* Loud Charismatic High-Roller Grin */}
+        <path d="M40 63.5 Q50 72 60 63.5 Z" fill="#ffffff" {...THIN} />
       </>
 
     // ─── MODERN WORLD LEADERS (8) ───────────────────────────────────────────
@@ -322,102 +322,107 @@ function renderPortrait(id: PresetAvatarId, hatchUrl: string): ReactNode {
         <path d="M41.5 64.5 Q50 67.5 58.5 64.5" fill="none" stroke={INK} strokeWidth={2.3} strokeLinecap="round" />
       </>
 
-    case "narendra-modi":
+    case "lee-kuan-yew":
       return <>
-        {/* Structured Saffron Nehru Vest over Cream Kurta + Gold Pocket Square */}
-        <path d="M14 102 C17 81 32 76 50 76 C68 76 83 81 86 102 Z" fill="#c7762a" {...LINE} />
-        <path d="M38 75 L38 84 Q50 87 62 84 L62 75" fill={CREAM} {...LINE} />
-        <line x1={50} y1={85} x2={50} y2={102} stroke={INK} strokeWidth={1.6} />
-        <polygon points="62,89 71,86 72,94 63,94" fill={GOLD} {...THIN} />
-        <ellipse cx={30} cy={52} rx={4.2} ry={6} fill={SKIN_TAN} {...THIN} />
-        <ellipse cx={70} cy={52} rx={4.2} ry={6} fill={SKIN_TAN} {...THIN} />
-        {/* Face */}
-        <path d="M31 37 C31 25 69 25 69 37 L68 58 C67 70 59 77 50 77 C41 77 33 70 32 58 Z" fill={SKIN_TAN} {...LINE} />
-        {/* Swept Silver-White Hair with Combed Texture */}
-        <path d="M29 44 C27 26 36 17 50 17 C64 17 73 26 71 44 C67 34 61 30 50 30 C39 30 33 34 29 44 Z" fill="#e6e2d8" {...LINE} />
-        <path d="M36 25 Q50 21 64 25 M39 29 Q50 26 61 29" fill="none" stroke="#9ea19e" strokeWidth={1.4} strokeLinecap="round" />
-        {/* Iconic Full Snow-White Beard & Mustache */}
-        <path d="M31 53 C31 70 40 79 50 79 C60 79 69 70 69 53 L64 55 C63 63 59 68 50 68 C41 68 37 63 36 55 Z" fill="#f2eee4" {...LINE} />
-        <path d="M39 60.5 Q50 56.5 61 60.5 Q56 64 50 62.5 Q44 64 39 60.5 Z" fill="#f2eee4" {...THIN} />
-        {/* Sleek Rimless Spectacles */}
-        <rect x={34} y={45} width={13} height={8.5} rx={3} fill="#ffffff" fillOpacity={0.22} stroke={GOLD} strokeWidth={1.6} />
-        <rect x={53} y={45} width={13} height={8.5} rx={3} fill="#ffffff" fillOpacity={0.22} stroke={GOLD} strokeWidth={1.6} />
-        <line x1={47} y1={48.5} x2={53} y2={48.5} stroke={GOLD} strokeWidth={1.6} />
-        <circle cx={40.5} cy={49.2} r={2} fill={INK} />
-        <circle cx={59.5} cy={49.2} r={2} fill={INK} />
-        <path d="M50 50 L48.8 56.5 L51.5 56.5" fill="none" {...THIN} />
-        <path d="M44 66 Q50 68.5 56 66" fill="none" stroke={INK} strokeWidth={1.9} strokeLinecap="round" />
-      </>
-
-    case "emmanuel-macron":
-      return <>
-        {/* Slim Tailored French Navy Suit + Narrow Tie */}
-        <path d="M16 102 C19 82 33 76 50 76 C67 76 81 82 84 102 Z" fill={BLUE} {...LINE} />
-        <polygon points="40,76 50,98 60,76" fill={CREAM} {...THIN} />
-        <polygon points="48,79 52,79 52.8,100 50,102 47.2,100" fill={DARK} {...THIN} />
+        {/* Iconic Crisp White PAP Open-Collar Shirt */}
+        <path d="M14 102 C17 82 32 76 50 76 C68 76 83 82 86 102 Z" fill="#f7f4ec" {...LINE} />
+        <path d="M41 76 L50 93 L59 76" fill={SKIN_WARM} {...THIN} />
+        <path d="M35 77 L46 92 L41 76 Z M65 77 L54 92 L59 76 Z" fill="#e8e2d4" {...THIN} />
+        <line x1={50} y1={91} x2={50} y2={102} stroke="#c8c0b0" strokeWidth={1.5} />
         <rect x={43} y={68} width={14} height={11} rx={4} fill={SKIN_WARM} {...THIN} />
-        <ellipse cx={31} cy={52} rx={3.8} ry={5.8} fill={SKIN_WARM} {...THIN} />
-        <ellipse cx={69} cy={52} rx={3.8} ry={5.8} fill={SKIN_WARM} {...THIN} />
-        {/* Sharp Chiseled Jawline */}
-        <path d="M32 37 C32 25 68 25 68 37 L66 58 C65 69 57 75 50 75 C43 75 35 69 34 58 Z" fill={SKIN_LIGHT} {...LINE} />
-        <path d="M55 37 L68 37 L66 58 C65 68 58 74 51 74 Z" fill={hatchUrl} opacity={0.24} />
-        {/* Neatly Parted Sculpted Dark-Brown Hair */}
-        <path d="M29 44 C27 25 36 16 51 16 C65 16 73 24 71 44 C68 34 62 30 52 29 L45 33 L42 29 C35 31 32 36 29 44 Z" fill="#3a2d24" {...LINE} />
-        {/* Piercing Gaze & Sharp Nose */}
-        <path d="M36 44.5 Q41 42.5 46 44.5 M54 44.5 Q59 42.5 64 44.5" fill="none" stroke={INK} strokeWidth={2.2} strokeLinecap="round" />
-        <circle cx={41.5} cy={49.5} r={2.3} fill={INK} />
-        <circle cx={58.5} cy={49.5} r={2.3} fill={INK} />
-        <circle cx={42.2} cy={48.8} r={0.8} fill="#fff" />
-        <circle cx={59.2} cy={48.8} r={0.8} fill="#fff" />
+        <ellipse cx={30} cy={52} rx={4.2} ry={6.2} fill={SKIN_WARM} {...THIN} />
+        <ellipse cx={70} cy={52} rx={4.2} ry={6.2} fill={SKIN_WARM} {...THIN} />
+        {/* Distinguished Statesman Face */}
+        <path d="M31 38 C31 25 69 25 69 38 L67 59 C66 69 58 75 50 75 C42 75 34 69 33 59 Z" fill={SKIN_LIGHT} {...LINE} />
+        <path d="M55 38 L69 38 L67 59 C66 68 58 74 51 74 Z" fill={hatchUrl} opacity={0.24} />
+        {/* Combed Silver-Dark Side-Parted Hair with High Brow */}
+        <path d="M30 43 C28 24 37 16 51 16 C65 16 72 24 70 43 C66 32 60 28 49 27 L41 31 C36 30 32 35 30 43 Z" fill="#5e6469" {...LINE} />
+        <path d="M37 22 Q50 18 64 23 M41 26 Q52 23 63 27" fill="none" stroke={CREAM} strokeWidth={1.5} opacity={0.65} strokeLinecap="round" />
+        {/* Sharp Authoritative Brows & Wise Piercing Gaze */}
+        <path d="M36 44 Q41 42 46 44.5 M54 44.5 Q59 42 64 44" fill="none" stroke={INK} strokeWidth={2.3} strokeLinecap="round" />
+        <circle cx={41.5} cy={49.5} r={2.2} fill={INK} />
+        <circle cx={58.5} cy={49.5} r={2.2} fill={INK} />
+        <circle cx={42.2} cy={48.8} r={0.7} fill="#fff" />
+        <circle cx={59.2} cy={48.8} r={0.7} fill="#fff" />
         <path d="M50 49 L48.5 57.5 L52 57.5" fill="none" {...THIN} />
-        <path d="M42.5 64 Q50 66.5 57.5 63.5" fill="none" stroke={INK} strokeWidth={2.2} strokeLinecap="round" />
+        {/* Dignified Composed Expression */}
+        <path d="M42.5 64.5 Q50 66 57.5 64.5" fill="none" stroke={INK} strokeWidth={2.2} strokeLinecap="round" />
       </>
 
-    case "volodymyr-zelenskyy":
+    case "lee-hsien-loong":
       return <>
-        {/* Unmistakable Olive-Drab Crewneck Sweatshirt */}
-        <path d="M14 102 C17 82 32 76 50 76 C68 76 83 82 86 102 Z" fill="#415238" {...LINE} />
-        <path d="M38 76 Q50 86 62 76" fill="none" stroke={INK} strokeWidth={2.5} />
-        <path d="M39 78 Q50 88 61 78" fill="none" stroke="#627855" strokeWidth={2.2} />
-        {/* Subtle Gold Trident Emblem */}
-        <path d="M68 85 L68 92 M65 86 L65 90 Q68 92 71 90 L71 86" fill="none" stroke={GOLD} strokeWidth={1.6} strokeLinecap="round" />
+        {/* Iconic Signature Rose-Pink Button-Down Shirt */}
+        <path d="M14 102 C17 82 32 76 50 76 C68 76 83 82 86 102 Z" fill="#e5a2b2" {...LINE} />
+        <path d="M41 76 L50 92 L59 76" fill={SKIN_WARM} {...THIN} />
+        <path d="M35 77 L46 91 L41 76 Z M65 77 L54 91 L59 76 Z" fill="#f2c4cf" {...THIN} />
+        <line x1={50} y1={91} x2={50} y2={102} stroke="#b87484" strokeWidth={1.5} />
         <rect x={43} y={68} width={14} height={11} rx={4} fill={SKIN_WARM} {...THIN} />
         <ellipse cx={30} cy={52} rx={4.2} ry={6} fill={SKIN_WARM} {...THIN} />
         <ellipse cx={70} cy={52} rx={4.2} ry={6} fill={SKIN_WARM} {...THIN} />
-        {/* Strong Square Jaw */}
-        <path d="M31 37 C31 26 69 26 69 37 L68 58 C67 69 59 75 50 75 C41 75 33 69 32 58 Z" fill={SKIN_LIGHT} {...LINE} />
-        {/* Short Rugged Beard */}
-        <path d="M32 53 C33 67 40 76 50 76 C60 76 67 67 68 53 L64 55 C63 63 58 67 50 67 C42 67 37 63 36 55 Z" fill="#3a2f27" {...LINE} />
-        <path d="M41 62 Q50 59.5 59 62" fill="none" stroke="#3a2f27" strokeWidth={2.8} strokeLinecap="round" />
-        {/* Short Cropped Dark Hair */}
-        <path d="M30 41 C29 24 38 18 50 18 C62 18 71 24 70 41 C66 32 60 29 50 29 C40 29 34 32 30 41 Z" fill={DARK} {...LINE} />
-        {/* Determined Furrowed Brow & Resolute Gaze */}
-        <path d="M36 45 L46 47 M64 45 L54 47" stroke={INK} strokeWidth={2.5} strokeLinecap="round" />
-        <circle cx={41.5} cy={50.5} r={2.3} fill={INK} />
-        <circle cx={58.5} cy={50.5} r={2.3} fill={INK} />
-        <path d="M50 50 L48.5 57 L52 57" fill="none" {...THIN} />
-        <line x1={44} y1={65.5} x2={56} y2={65.5} stroke={CREAM} strokeWidth={2} strokeLinecap="round" />
+        {/* Warm Oval Face */}
+        <path d="M31 38 C31 26 69 26 69 38 L67 59 C66 69 58 75 50 75 C42 75 34 69 33 59 Z" fill={SKIN_LIGHT} {...LINE} />
+        <path d="M55 38 L69 38 L67 59 C66 68 58 74 51 74 Z" fill={hatchUrl} opacity={0.2} />
+        {/* Full Swept Silver-Grey Hair */}
+        <path d="M29 43 C27 24 36 16 50 16 C64 16 73 24 71 43 C67 32 60 28 50 28 C40 28 33 32 29 43 Z" fill="#cfd4d8" {...LINE} />
+        <path d="M36 23 Q50 19 64 23 M39 27 Q50 24 61 27" fill="none" stroke="#8c949c" strokeWidth={1.4} strokeLinecap="round" />
+        {/* Thin Wire-Frame Spectacles */}
+        <rect x={34} y={45} width={13} height={8.5} rx={3} fill="#ffffff" fillOpacity={0.24} stroke={GOLD} strokeWidth={1.7} />
+        <rect x={53} y={45} width={13} height={8.5} rx={3} fill="#ffffff" fillOpacity={0.24} stroke={GOLD} strokeWidth={1.7} />
+        <line x1={47} y1={48.5} x2={53} y2={48.5} stroke={GOLD} strokeWidth={1.7} />
+        <circle cx={40.5} cy={49.2} r={2.1} fill={INK} />
+        <circle cx={59.5} cy={49.2} r={2.1} fill={INK} />
+        <path d="M50 50 L48.8 57 L51.8 57" fill="none" {...THIN} />
+        {/* Warm Approachable Intellectual Smile */}
+        <path d="M40 62.5 Q50 69.5 60 62.5" fill="none" stroke={INK} strokeWidth={2.3} strokeLinecap="round" />
       </>
 
-    case "angela-merkel":
+    case "lawrence-wong":
       return <>
-        {/* Structured Tailored Blazer + Gold-Pearl Necklace */}
-        <path d="M15 102 C18 82 32 76 50 76 C68 76 82 82 85 102 Z" fill="#236b70" {...LINE} />
-        <polygon points="39,76 50,97 61,76" fill={DARK} {...THIN} />
-        <path d="M41 80 Q50 87 59 80" fill="none" stroke={GOLD} strokeWidth={2.6} strokeDasharray="0.1 4.2" strokeLinecap="round" />
-        {/* Iconic Rounded Blond Bob (Back) */}
-        <path d="M23 51 C22 24 34 17 50 17 C66 17 78 24 77 51 C77 61 73 67 67 68 L33 68 C27 67 23 61 23 51 Z" fill="#e5c87e" {...LINE} />
-        <rect x={43} y={67} width={14} height={11} rx={3} fill={SKIN_WARM} {...THIN} />
-        {/* Face */}
-        <path d="M33 38 C33 28 67 28 67 38 L66 57 C65 68 58 74 50 74 C42 74 35 68 34 57 Z" fill={SKIN_LIGHT} {...LINE} />
-        {/* Soft Swept Bangs */}
-        <path d="M30 41 C31 25 42 21 56 23 C65 24 70 30 70 40 C63 32 53 30 41 33 C36 34 32 37 30 41 Z" fill="#e5c87e" {...LINE} />
-        {/* Thoughtful Poised Expression */}
-        <path d="M36 45 Q41 43.5 46 45 M54 45 Q59 43.5 64 45" fill="none" stroke={GOLD_DARK} strokeWidth={2} strokeLinecap="round" />
-        <circle cx={41.5} cy={50} r={2.2} fill={INK} />
-        <circle cx={58.5} cy={50} r={2.2} fill={INK} />
-        <path d="M50 50 L48.8 57.5 L51.8 57.5" fill="none" {...THIN} />
-        <path d="M42.5 64 Q50 66.5 57.5 64" fill="none" stroke={INK} strokeWidth={2.2} strokeLinecap="round" />
+        {/* Crisp Modern White PAP Button-Down Shirt */}
+        <path d="M15 102 C18 82 32 76 50 76 C68 76 82 82 85 102 Z" fill="#f7f4ec" {...LINE} />
+        <path d="M41 76 L50 91 L59 76" fill={SKIN_WARM} {...THIN} />
+        <path d="M36 77 L46 90 L41 76 Z M64 77 L54 90 L59 76 Z" fill="#e6dfd1" {...THIN} />
+        <line x1={50} y1={90} x2={50} y2={102} stroke="#c8c0b0" strokeWidth={1.4} />
+        <rect x={43} y={68} width={14} height={11} rx={4} fill={SKIN_WARM} {...THIN} />
+        <ellipse cx={31} cy={52} rx={4} ry={5.8} fill={SKIN_WARM} {...THIN} />
+        <ellipse cx={69} cy={52} rx={4} ry={5.8} fill={SKIN_WARM} {...THIN} />
+        {/* Youthful Composed Face */}
+        <path d="M32 37 C32 26 68 26 68 37 L67 58 C66 68 58 75 50 75 C42 75 34 68 33 58 Z" fill={SKIN_LIGHT} {...LINE} />
+        {/* Neatly Styled Short Dark Black Hair */}
+        <path d="M29 42 C28 24 37 16 50 16 C63 16 72 24 71 42 C67 32 60 28 49 28 L42 31 C36 30 32 34 29 42 Z" fill={DARK} {...LINE} />
+        {/* Signature Bold Dark Rectangular Glasses */}
+        <rect x={33} y={44.5} width={14.5} height={9.5} rx={2.5} fill="#ffffff" fillOpacity={0.22} stroke={INK} strokeWidth={2.3} />
+        <rect x={52.5} y={44.5} width={14.5} height={9.5} rx={2.5} fill="#ffffff" fillOpacity={0.22} stroke={INK} strokeWidth={2.3} />
+        <line x1={47.5} y1={48.5} x2={52.5} y2={48.5} stroke={INK} strokeWidth={2.3} />
+        <circle cx={40.5} cy={49.3} r={2.2} fill={INK} />
+        <circle cx={59.5} cy={49.3} r={2.2} fill={INK} />
+        <path d="M50 50.5 L48.8 57 L51.6 57" fill="none" {...THIN} />
+        {/* Friendly Composed Smile */}
+        <path d="M40.5 62.5 Q50 69.5 59.5 62.5 Z" fill="#ffffff" {...THIN} />
+      </>
+
+    case "k-j-u":
+      return <>
+        {/* Iconic Buttoned High-Collar Dark Charcoal Mao Tunic + Red Pin */}
+        <path d="M11 102 C14 81 30 76 50 76 C70 76 86 81 89 102 Z" fill={DARK} {...LINE} />
+        <path d="M38 75 L38 83 Q50 86 62 83 L62 75" fill={DARK_MID} {...LINE} />
+        <line x1={50} y1={84} x2={50} y2={102} stroke={INK} strokeWidth={2} />
+        <circle cx={50} cy={90} r={1.6} fill={GOLD} />
+        <circle cx={50} cy={97} r={1.6} fill={GOLD} />
+        <rect x={63} y={88} width={6} height={4.2} rx={0.8} fill={RED} {...THIN} />
+        <ellipse cx={28} cy={54} rx={4.2} ry={5.8} fill={SKIN_WARM} {...THIN} />
+        <ellipse cx={72} cy={54} rx={4.2} ry={5.8} fill={SKIN_WARM} {...THIN} />
+        {/* Broad Round Cheeks Face */}
+        <path d="M29 40 C29 30 71 30 71 40 L72 58 C72 71 63 77 50 77 C37 77 28 71 28 58 Z" fill={SKIN_LIGHT} {...LINE} />
+        <path d="M56 40 L71 40 L72 58 C72 70 63 76 51 76 Z" fill={hatchUrl} opacity={0.22} />
+        {/* Unmistakable High-Fade Trapezoidal Flat-Top Haircut */}
+        <path d="M28 38 L24 17 C33 14 67 14 76 17 L72 38 C64 31 58 29 50 29 C42 29 36 31 28 38 Z" fill={DARK} {...LINE} />
+        <path d="M32 21 Q50 18 68 21" fill="none" stroke={CREAM} strokeWidth={1.3} opacity={0.3} strokeLinecap="round" />
+        {/* Stoic Squinting Gaze & Composed Slight Smirk */}
+        <path d="M35 45 L46 46.5 M65 45 L54 46.5" stroke={INK} strokeWidth={2.3} strokeLinecap="round" />
+        <path d="M36 50.5 Q41 48.5 45.5 50.5 M54.5 50.5 Q59 48.5 64 50.5" fill="none" stroke={INK} strokeWidth={2.5} strokeLinecap="round" />
+        <path d="M50 51 L48.5 58 Q50 59.5 52 58" fill="none" {...THIN} />
+        <path d="M43 65.5 Q50 67.5 57 65" fill="none" stroke={INK} strokeWidth={2.3} strokeLinecap="round" />
       </>
 
     case "vladimir-putin":

@@ -12,11 +12,16 @@ test("preset profile avatars filter by category, persist across reload, and rend
 
   await tabs.getByRole("tab", { name: "Poker" }).click()
   await expect(options).toHaveCount(8)
-  await expect(page.getByRole("button", { name: "Phil Hellmuth" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Garrett Adelstein" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Patrik Antonius" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Nik Airball" })).toBeVisible()
 
   await tabs.getByRole("tab", { name: "Leaders" }).click()
   await expect(options).toHaveCount(8)
-  await expect(page.getByRole("button", { name: "Barack Obama" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Lee Kuan Yew" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Lee Hsien Loong" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Lawrence Wong" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "K** J*** U*" })).toBeVisible()
 
   await tabs.getByRole("tab", { name: "Pokémon" }).click()
   await expect(options).toHaveCount(8)
