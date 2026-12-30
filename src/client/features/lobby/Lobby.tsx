@@ -1,7 +1,6 @@
 import { ArrowRight, CirclePlus, Coins, KeyRound, Layers, LockKeyhole, UsersRound } from "lucide-react"
 import { useEffect, useState } from "react"
 import type { FormEvent } from "react"
-import { turnMs } from "../../../game/clocks"
 import { maxHandTimeSeconds, roomCodeSchema, roomSettingsSchema } from "../../../shared/schemas"
 import type { RoomSummary, RoomView } from "../../../shared/contracts"
 import { Button, Dialog, ErrorText, Input } from "../../components/ui"
@@ -62,7 +61,6 @@ export default function Lobby({ publicId, invite }: { publicId: string; invite?:
       bigBlind: Number(form.get("bigBlind")),
       blindMode: tournament ? form.get("blindMode") : "fixed",
       blindInterval: tournament ? Number(form.get("blindInterval")) : undefined,
-      idleMode: form.has("idleMode"),
       handTimeSeconds: handTime ? Number(handTime) : null,
     })
     if (!parsed.success) {
@@ -188,19 +186,15 @@ export default function Lobby({ publicId, invite }: { publicId: string; invite?:
           </div>
           <p className="muted mode-note">New blinds take effect on the next deal.</p>
         </div>}
-        <div>
+        <div className="hand-time-field">
           <label>Player time per hand (seconds)
             <Input name="handTimeSeconds" type="number" min={1} max={maxHandTimeSeconds}
-              aria-describedby="hand-time-note" />
+              placeholder="Unlimited" aria-describedby="hand-time-note" />
           </label>
           <p id="hand-time-note" className="mode-note">
-            Each player’s clock runs on their turns and resets each hand. Leave blank for {turnMs / 1000} seconds per turn.
+            Leave blank for unlimited time. When set, clocks run on your turns and reset each hand.
           </p>
         </div>
-        <label className="idle-option">
-          <input type="checkbox" name="idleMode" />
-          <span>Idle mode<small>Pause the clocks when the player whose turn it is leaves the table or switches tabs.</small></span>
-        </label>
         <ErrorText>{error}</ErrorText>
         <Button type="submit" disabled={pending !== null}>{pending ? "Creating…" : "Create room"} <ArrowRight size={17} /></Button>
       </form>

@@ -55,7 +55,7 @@ export interface GameView extends ActionHistory {
   result: Omit<HandResult, "players"> | null
   runout: RunoutInfo | null
   blindLevel: number | null
-  pausedMs: number | null
+  clockPaused: boolean
   refreshAt: number | null
 }
 
