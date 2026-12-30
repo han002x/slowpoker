@@ -1,12 +1,48 @@
-import { expect, test } from "@playwright/test"
+import { expect, test, type Page } from "@playwright/test"
 import type { GameView, Profile } from "../../src/shared/contracts"
+
+async function expectClearTable(page: Page) {
+  const layout = await page.locator(".felt-area").evaluate((felt) => {
+    const stage = felt.closest(".poker-stage")!.getBoundingClientRect()
+    const parts = Array.from(felt.querySelectorAll(
+      ".board, .seat-badge, .hole-cards, .seat-bet, .seat-callout, .dealer-button, .blind-token",
+    ), (element) => ({
+      box: element.getBoundingClientRect(),
+      seat: element.closest(".table-seat"),
+      name: element.classList[0],
+    }))
+    const collisions: string[] = []
+    const clipped: string[] = []
+    for (const [index, { box, seat, name }] of parts.entries()) {
+      if (box.left < stage.left || box.right > stage.right || box.top < stage.top || box.bottom > stage.bottom) {
+        clipped.push(name)
+      }
+      // Cards, tokens and callouts may intentionally overlap their own badge.
+      for (const other of parts.slice(index + 1)) {
+        if (other.seat === seat) continue
+        const width = Math.min(box.right, other.box.right) - Math.max(box.left, other.box.left)
+        const height = Math.min(box.bottom, other.box.bottom) - Math.max(box.top, other.box.top)
+        if (width > 2 && height > 2) collisions.push(name + " / " + other.name)
+      }
+    }
+    return { width: innerWidth, collisions, clipped, overflow: document.documentElement.scrollWidth > innerWidth }
+  })
+  expect(layout, `9-seat poker table at ${layout.width}px`).toMatchObject({
+    collisions: [], clipped: [], overflow: false,
+  })
+}
 
 test("nine players join a tournament room without layout overlap and view tournament ratings", async ({ browser, baseURL }) => {
   test.setTimeout(90_000)
-  const contexts = await Promise.all(Array.from({ length: 9 }, (_, index) => browser.newContext({
+  const viewports = [
+    { width: 320, height: 568 }, { width: 390, height: 844 }, { width: 540, height: 720 },
+    { width: 768, height: 1024 }, { width: 861, height: 600 }, { width: 1024, height: 768 },
+    { width: 1280, height: 720 }, { width: 1366, height: 768 }, { width: 1440, height: 900 },
+  ]
+  const contexts = await Promise.all(viewports.map((viewport, index) => browser.newContext({
     baseURL,
     reducedMotion: "reduce",
-    viewport: index < 2 ? { width: 320 + index * 70, height: index === 0 ? 568 : 844 } : { width: 1280, height: 720 },
+    viewport,
     isMobile: index < 2,
     hasTouch: index < 2,
   })))
@@ -39,6 +75,8 @@ test("nine players join a tournament room without layout overlap and view tourna
     }))
     await expect(host.getByText("9 online", { exact: true })).toBeVisible()
 
+    await expectClearTable(host)
+
     const start = host.waitForResponse((response) => response.url().endsWith("/start") && response.ok())
     await host.getByRole("button", { name: "Start game", exact: true }).click()
     const { gameId } = await (await start).json()
@@ -47,31 +85,8 @@ test("nine players join a tournament room without layout overlap and view tourna
     await Promise.all(players.map(async ({ page }) => {
       await expect(page.getByTestId("opponent-seat")).toHaveCount(8)
       await expect(page.getByTestId("your-seat").locator(".card-revealed")).toHaveCount(2)
+      await expectClearTable(page)
     }))
-
-    // Verify 9-seat layout across 320px, 390px, and 1280px viewports.
-    for (const { page } of players.slice(0, 3)) {
-      const layout = await page.locator(".felt-area").evaluate((felt) => {
-        const board = felt.querySelector(".board")!.getBoundingClientRect()
-        const stage = felt.closest(".poker-stage")!.getBoundingClientRect()
-        const overlaps = (left: DOMRect, right: DOMRect) =>
-          Math.min(left.right, right.right) - Math.max(left.left, right.left) > 2
-          && Math.min(left.bottom, right.bottom) - Math.max(left.top, right.top) > 2
-        return {
-          width: innerWidth,
-          collisions: Array.from(felt.querySelectorAll(".seat-badge, .hole-cards")).filter((element) =>
-            overlaps(element.getBoundingClientRect(), board)).map((element) => element.parentElement!.textContent),
-          clipped: Array.from(felt.querySelectorAll(".seat-badge, .hole-cards")).filter((element) => {
-            const box = element.getBoundingClientRect()
-            return box.left < stage.left || box.right > stage.right || box.top < stage.top || box.bottom > stage.bottom
-          }).map((element) => element.parentElement!.textContent),
-          overflow: document.documentElement.scrollWidth > innerWidth,
-        }
-      })
-      expect(layout, `9-seat poker table at ${layout.width}px`).toMatchObject({
-        collisions: [], clipped: [], overflow: false,
-      })
-    }
 
     // Play out the tournament via API actions so every player finishes and triggers placements.
     let game = await (await host.request.get(gameUrl)).json() as GameView
@@ -104,6 +119,13 @@ test("nine players join a tournament room without layout overlap and view tourna
       }
       expect(res.ok()).toBe(true)
       game = await res.json() as GameView
+      // Both blinds and six all-ins are visible before the dealer acts.
+      if (game.hand === 1 && game.actor === game.dealer && game.phase === "preflop") {
+        await Promise.all(players.map(async ({ page }) => {
+          await expect(page.locator(".seat-bet")).toHaveCount(8)
+          await expectClearTable(page)
+        }))
+      }
     }
     expect(game.phase).toBe("completed")
 
@@ -124,7 +146,10 @@ test("nine players join a tournament room without layout overlap and view tourna
     await expect(host.getByRole("dialog", { name: "How tournament ratings work" })).toBeVisible()
     await host.keyboard.press("Escape")
 
+    const allTime = host.waitForResponse((response) => response.url().endsWith("/api/leaderboards/tournaments"))
     await host.getByRole("button", { name: "All-time" }).click()
+    expect((await allTime).ok()).toBe(true)
+    await expect(host.getByRole("table").locator("tbody tr").first()).toBeVisible()
     await expect(host.getByRole("button", { name: "Tournament", exact: true })).toHaveAttribute("aria-pressed", "true")
     await host.getByRole("button", { name: "Net chips", exact: true }).click()
     await expect(host.getByRole("columnheader", { name: "Net chips ↓" })).toBeVisible()

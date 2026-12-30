@@ -122,7 +122,7 @@ export function playerRoutes({ db }: Dependencies) {
       .having(sql`${scores.gamesPlayed} > 0`)
       .orderBy(
         desc(sql`${TOURNAMENT_RATING_BASELINE} + (${scores.deltaSum})::double precision / (${scores.gamesPlayed} + ${TOURNAMENT_RATING_PRIOR_GAMES})`),
-        desc(sql`(${scores.itmCount})::double precision / ${scores.gamesPlayed}`),
+        desc(sql`(${scores.itmCount})::double precision / (${scores.gamesPlayed})`),
         desc(scores.wins),
         desc(scores.gamesPlayed),
         profiles.id,
