@@ -71,7 +71,7 @@ export function App() {
         : roomId ? <Room key={`${roomId}:${player.id}`} roomId={roomId} playerId={player.id} />
         : rankings ? <Leaderboards key={location} playerId={player.id} roomId={rankingsRoom} allTime={params.get("scope") === "all"} />
         : profilePage ? <ProfilePage key={player.id} profile={player} onProfile={setProfile} />
-        : <Lobby key={`${player.id}:${query ?? ""}`} invite={params.get("join") ?? undefined} />}
+        : <Lobby key={`${player.id}:${query ?? ""}`} publicId={player.publicId} invite={params.get("join") ?? undefined} />}
     </Suspense>
     {!roomId && <footer className="site-footer page"><span><span className="brand-mark" aria-hidden="true" /> Slowpoker</span><span>Private tables · Virtual chips</span></footer>}
   </>

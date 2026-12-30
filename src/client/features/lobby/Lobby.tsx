@@ -7,6 +7,7 @@ import type { RoomSummary, RoomView } from "../../../shared/contracts"
 import { Button, Dialog, ErrorText, Input } from "../../components/ui"
 import { api, formatError } from "../../lib/api"
 import { navigate } from "../../lib/navigation"
+import { PlayerId } from "./PlayerId"
 
 const tableStatus: Record<RoomSummary["status"], string> = {
   waiting: "Waiting to start",
@@ -14,7 +15,7 @@ const tableStatus: Record<RoomSummary["status"], string> = {
   completed: "Completed",
 }
 
-export default function Lobby({ invite }: { invite?: string }) {
+export default function Lobby({ publicId, invite }: { publicId: string; invite?: string }) {
   const [create, setCreate] = useState(false)
   const [tournament, setTournament] = useState(false)
   const [code, setCode] = useState(invite ?? "")
@@ -147,6 +148,10 @@ export default function Lobby({ invite }: { invite?: string }) {
           <span>A<br />♠</span>
         </div>
       </div>
+    </section>
+    <section className="surface lobby-player" aria-labelledby="player-id-heading">
+      <h2 id="player-id-heading" className="eyebrow">Your player ID</h2>
+      <PlayerId publicId={publicId} hint="Save your ID with a private recovery code to restore your game history." />
     </section>
     <div className={`lobby-actions${invite ? " has-invite" : ""}`}>
       {invite ? <>{joinPanel}{createPanel}{tablePanel}</>

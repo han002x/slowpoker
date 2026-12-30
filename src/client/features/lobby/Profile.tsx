@@ -1,10 +1,11 @@
-import { Clipboard, UserRound } from "lucide-react"
-import { useEffect, useRef, useState } from "react"
+import { UserRound } from "lucide-react"
+import { useEffect, useState } from "react"
 import type { FormEvent } from "react"
 import type { PlayerStats, Profile as Player } from "../../../shared/contracts"
 import { avatars } from "../../../shared/schemas"
 import { Avatar, Button, ErrorText, Input } from "../../components/ui"
 import { api, chips, formatError } from "../../lib/api"
+import { PlayerId } from "./PlayerId"
 
 export default function Profile({ profile, onProfile }: {
   profile: Player; onProfile: (profile: Player) => void
@@ -13,9 +14,7 @@ export default function Profile({ profile, onProfile }: {
   const [stats, setStats] = useState<PlayerStats | null>(null)
   const [error, setError] = useState("")
   const [notice, setNotice] = useState("")
-  const [copyNotice, setCopyNotice] = useState("")
   const [busy, setBusy] = useState(false)
-  const idInput = useRef<HTMLInputElement>(null)
   const playerId = profile.publicId
 
   useEffect(() => {
@@ -43,17 +42,6 @@ export default function Profile({ profile, onProfile }: {
     })
   }
 
-  async function copyPlayerId() {
-    try {
-      await navigator.clipboard.writeText(playerId)
-      setCopyNotice("Player ID copied.")
-    } catch {
-      idInput.current?.focus()
-      idInput.current?.select()
-      setCopyNotice("Player ID selected. Copy it from the field.")
-    }
-  }
-
   return <main className="page inner-page profile-page">
     <div className="page-heading"><span className="eyebrow"><UserRound size={16} /> Player profile</span>
       <h1>{profile.name}</h1>
@@ -75,12 +63,8 @@ export default function Profile({ profile, onProfile }: {
           </form>
         </section>
         <section className="surface content-panel"><h2>Your player ID</h2>
-          <p className="muted">This browser remembers the player ID that tracks your tables and scores. Clearing site data or using a different browser starts a new player.</p>
-          <div className="form-grid player-id-row">
-            <Input ref={idInput} aria-label="Player ID" readOnly value={playerId} onFocus={(event) => event.currentTarget.select()} />
-            <Button variant="outline" aria-label="Copy player ID" onClick={copyPlayerId}><Clipboard size={17} /> Copy</Button>
-          </div>
-          <p className="status-text player-id-status" role="status">{copyNotice}</p>
+          <p className="muted">Use Save ID to get a private recovery code. The public ID alone can’t restore your profile.</p>
+          <PlayerId publicId={playerId} />
         </section>
       </div>
       {stats && <div className="profile-results">

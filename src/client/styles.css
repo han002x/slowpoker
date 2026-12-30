@@ -213,6 +213,16 @@ label > .input, label > select { margin-top: 7px; }
   mask: url("/spade.svg") center / contain no-repeat;
 }
 
+.lobby-player {
+  display: grid;
+  grid-template-columns: auto 218px 1fr auto;
+  align-items: center;
+  gap: 14px;
+  padding: 9px 20px;
+  margin-top: 18px;
+}
+.lobby-player .player-id-row, .lobby-player .player-id-status { margin: 0; }
+.lobby-player .player-id-status { font-size: .84rem; }
 .lobby-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 18px; }
 .lobby-action, .my-tables {
   min-width: 0;
@@ -287,6 +297,10 @@ fieldset { margin: 0; padding: 0; border: 0; }
 .player-id-row { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
 .player-id-row .input { font-family: ui-monospace, monospace; letter-spacing: .08em; }
 .player-id-status:empty { margin: 0; }
+.player-id-actions { display: flex; gap: 6px; }
+.player-id-actions .button { padding-inline: 12px; }
+.profile-grid .player-id-actions { margin-top: 8px; }
+.recovery-form p { font-size: .88rem; }
 .results-panel { margin-top: 14px; }
 .stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-top: 14px; }
 .stat-grid > div { display: grid; gap: 2px; }
@@ -2004,13 +2018,14 @@ td small { display: block; color: var(--muted); font-size: .72rem; }
   .lobby {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) clamp(206px, 29dvh, 240px);
+    grid-template-rows: minmax(0, 1fr) auto clamp(206px, 29dvh, 240px);
     gap: 14px;
   }
   .lobby-hero { grid-column: 1 / -1; min-height: 0; }
   .hero-copy { padding-block: 14px; }
   .hero-copy h1 { font-size: clamp(2.85rem, min(6vw, 9dvh), 4.75rem); margin-block: 10px 12px; }
   .hero-details { padding-top: clamp(12px, 2.4dvh, 25px); }
+  .lobby-player { margin: 0; }
   .lobby-actions { min-width: 0; margin: 0; gap: 14px; }
   .lobby-action, .my-tables {
     padding: clamp(12px, 2.2dvh, 22px);
@@ -2108,6 +2123,11 @@ td small { display: block; color: var(--muted); font-size: .72rem; }
   .session-table :is(th, td) { padding-inline: 8px; }
 }
 
+@media (min-width: 861px) and (600px <= height <= 670px) {
+  .hero-copy h1 { font-size: 7dvh; margin-block: 6px; }
+  .hero-details { padding-top: 4px; }
+}
+
 @media (min-width: 820px) {
   .card-corner-mirror { display: grid; }
 }
@@ -2146,6 +2166,11 @@ td small { display: block; color: var(--muted); font-size: .72rem; }
   .felt-area { height: clamp(370px, 64vw, 455px); }
   .table-scene { perspective: 960px; }
   .card-small { width: clamp(21px, 4.2vw, 30px); }
+}
+
+@media (max-width: 860px) {
+  .lobby-player { grid-template-columns: 1fr; padding: 14px 16px; gap: 8px; margin-top: 13px; }
+  .lobby-player .player-id-actions .button { flex: 1; }
 }
 
 @media (max-width: 530px) {

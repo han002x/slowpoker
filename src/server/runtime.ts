@@ -13,7 +13,7 @@ export function handleRequest(request: Request) {
       })
     }
     const { db } = connectDatabase(DATABASE_URL)
-    app = createApp({ db })
+    app = createApp({ db, cronSecret: process.env.CRON_SECRET })
   }
   return app.fetch(request)
 }

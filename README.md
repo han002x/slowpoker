@@ -2,7 +2,15 @@
 
 Invite-only, no-limit Texas Hold’em for 2–8 players. Each room has its own starting stack and blinds. Chips are virtual. Verified hands count toward room and all-time standings.
 
-Open Slowpoker to get an eight-character player ID automatically. Open Profile to see your scores and copy your ID. Revisit rooms from **My tables** in the lobby. A browser cookie restores the same player across visits. Using a different browser profile or clearing site data starts a new player.
+Open Slowpoker to get an eight-character public player ID. A browser cookie restores your player across visits. Revisit rooms from **My tables** in the lobby and see your scores on **Profile**.
+
+### Save or replace your player ID
+
+1. In the lobby or Profile, choose **Save ID** and then **Create recovery code**. Copy the full code to a private place. Anyone with this code can play as you. You can reuse it until you generate a replacement or the profile expires.
+2. In another browser, choose **Replace ID**, paste the full code and confirm. Your profile, remaining tables, game history and all-time scores follow you. The change applies to all tabs in that browser. Other devices stay signed in.
+3. To switch back later, save the current profile’s code before replacing it. Each profile keeps its own history.
+
+**Copy** beside the public ID copies only the eight characters. If that’s all you saved, open the original browser while it still has your session and use **Save ID**. A public ID alone cannot recover a profile or bring back expired room history.
 
 Use the palette button in the header or at the table to switch between **Clubhouse** (green and brass, the default) and **After Hours** (navy and cyan). The browser remembers your theme across tabs and visits. Other players keep their own themes.
 
@@ -12,7 +20,7 @@ Choose **Fixed blinds** or **Tournament** when creating the room. In a tournamen
 
 **Player time per hand** gives each player their own time budget, from 1 to 600 seconds. Time is spent only on their turns, and the budget refills with each new hand. Leave the field blank to give players 45 seconds on every turn. When a player runs out of time, the game checks if possible and folds otherwise.
 
-**Idle mode** works with either format. If the acting player leaves, disconnects, or switches tabs, the server pauses their decision and any timed blind level after 10 seconds without contact. The clocks resume from the last confirmed time when the same player returns. A player who never returns can hold the game indefinitely while they have decision time left. Without idle mode, turns expire even while players are away.
+**Idle mode** works with either format. If the acting player leaves, disconnects, or switches tabs, the server pauses their decision and any timed blind level after 10 seconds without contact. The clocks resume from the last confirmed time when the same player returns. A missing player can hold the game until the room expires. Without idle mode, turns expire even while players are away.
 
 **Action history** groups decisions by hand, with the newest hand and most recent actions first. Each entry shows the betting round, player, action, and any timeout. Calls and all-ins show chips added on that action. Raises show the total raised to. Use **Older** to browse earlier decisions in the game and **Latest** to return to live updates.
 
@@ -43,9 +51,16 @@ To use an existing PostgreSQL server, point `DATABASE_URL` at a new, empty datab
 ## Deploy to Vercel
 
 1. Provision an empty PostgreSQL database and run `bun run db:migrate` with its connection string in `DATABASE_URL`.
-2. Import the repository as a Vite project. Set `DATABASE_URL` for the Vercel project and deploy in a region near the database. Use the provider’s TLS connection string. [Vercel configuration](vercel.json)
+2. Import the repository as a Vite project. Set `DATABASE_URL` and a private, randomly generated `CRON_SECRET` in production. Deploy in a region near the database. Use the provider’s TLS connection string. [Vercel configuration](vercel.json)
 
 Hono serves the same-origin API. Guest sessions and presence are stored in PostgreSQL. An open room polls once a second for membership and the game version, then fetches the player-specific game view when it changes. Presence expires after 15 seconds without contact.
+
+### Daily cleanup
+
+[Vercel Cron](https://vercel.com/docs/cron-jobs/manage-cron-jobs) calls `GET /api/cron/cleanup` daily at 04:00 UTC. The endpoint requires `Authorization: Bearer <CRON_SECRET>` and rejects requests when the secret is unset. For a self-hosted deployment, configure the same environment variable and schedule an authenticated GET. Run the migrations before deploying the updated API. Existing records start with a full retention period.
+
+- Rooms expire after 7 days without a member visiting, syncing or playing at the table. Listing rooms in the lobby does not refresh them. Expiration removes seats, games and session history, including paused games. Settled hands still count toward all-time scores.
+- Profiles expire after 30 days without an authenticated request or session renewal. A profile needed by a remaining room stays until that room expires. Deleting a profile removes its sessions, rate limits and archived scores.
 
 ## Verify
 

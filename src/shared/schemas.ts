@@ -3,6 +3,10 @@ import { z } from "zod"
 export const avatars = ["jade", "indigo", "gold", "rose", "sky", "plum"] as const
 export const idSchema = z.uuid()
 const publicPlayerIdSchema = z.string().toUpperCase().regex(/^[0-9A-F]{8}$/)
+export const recoverySchema = z.object({
+  code: z.string().trim().regex(/^[0-9A-Fa-f]{8}-[A-Za-z0-9_-]{32}$/,
+    "Paste the full private recovery code from Save ID. The public ID alone cannot restore a profile."),
+})
 export const playerReferenceSchema = z.string().trim().pipe(z.union([idSchema, publicPlayerIdSchema]))
 export const versionSchema = z.number().int().nonnegative()
 export const roomCodeSchema = z.string().trim().toUpperCase().regex(/^[0-9A-F]{8}$/, "Enter an eight-character room code")
