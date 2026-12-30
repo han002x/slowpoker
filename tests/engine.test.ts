@@ -186,23 +186,48 @@ test("seeded tables conserve chips on every transition across different table si
   }
 })
 
-describe("tournament and hand clocks", () => {
-  test("a hand clock preserves unused time across turns, refills each hand, and resolves exhausted turns", () => {
+describe("tournament and turn clocks", () => {
+  test("a turn clock resets on every action, including subsequent turns after a timeout check", () => {
     const start = deal(seats(100, 100), { ...blinds, handTimeSeconds: 8 }, 0, fixed)
     expect(start.deadline).toBe(8_000)
     const called = act(start, "0", { type: "call" }, 5_000).state
     expect(called.deadline).toBe(13_000)
     const flop = act(called, "1", { type: "check" }, 6_000).state
-    expect(flop.deadline).toBe(13_000)
-    const backToHost = act(flop, "1", { type: "check" }, 6_000).state
-    expect(backToHost.deadline).toBe(9_000)
-    const expired = tick(backToHost, 9_000, fixed, "1")
-    expect(expired.event).toMatchObject({ automatic: true, playerId: "0", action: { type: "check" } })
-    const raised = act(expired.state, "1", { type: "raise", amount: 10 }, 9_000).state
-    expect(nextClockCheck(raised, "1")).toBe(9_000)
-    const folded = tick(raised, 9_000, fixed, "1")
+    expect(flop.phase).toBe("flop")
+    expect(flop.actor).toBe(1)
+    expect(flop.deadline).toBe(14_000)
+
+    // Seat 1 times out on the flop and auto-checks; seat 0 gets a fresh 8s clock.
+    const timedOutCheck = tick(flop, 14_000, fixed, "0")
+    expect(timedOutCheck.event).toMatchObject({ automatic: true, playerId: "1", action: { type: "check" } })
+    expect(timedOutCheck.state.actor).toBe(0)
+    expect(timedOutCheck.state.deadline).toBe(22_000)
+
+    // Seat 0 checks to reach the turn; seat 1 gets a fresh 8s clock and can freely raise instead of auto-checking.
+    const turn = act(timedOutCheck.state, "0", { type: "check" }, 16_000).state
+    expect(turn.phase).toBe("turn")
+    expect(turn.actor).toBe(1)
+    expect(turn.deadline).toBe(24_000)
+    expect(tick(turn, 23_999, fixed, "0").event).toBeNull()
+    const bet = act(turn, "1", { type: "raise", amount: 10 }, 20_000).state
+    expect(bet.actor).toBe(0)
+    expect(bet.deadline).toBe(28_000)
+
+    // Seat 0 calls, reaching the river; seat 1 times out checking again, seat 0 bets,
+    // and seat 1 still receives a full 8s clock before auto-folding on timeout.
+    const river = act(bet, "0", { type: "call" }, 21_000).state
+    expect(river.phase).toBe("river")
+    expect(river.deadline).toBe(29_000)
+    const riverCheck = tick(river, 29_000, fixed, "0")
+    expect(riverCheck.event).toMatchObject({ automatic: true, playerId: "1", action: { type: "check" } })
+    const raised = act(riverCheck.state, "0", { type: "raise", amount: 10 }, 30_000).state
+    expect(raised.actor).toBe(1)
+    expect(raised.deadline).toBe(38_000)
+    expect(nextClockCheck(raised, "0")).toBe(38_000)
+    expect(tick(raised, 37_999, fixed, "0").event).toBeNull()
+    const folded = tick(raised, 38_000, fixed, "0")
     expect(folded.event).toMatchObject({
-      automatic: true, playerId: "0", action: { type: "fold" },
+      automatic: true, playerId: "1", action: { type: "fold" },
     })
     const nextHand = tick(folded.state, folded.state.deadline!, fixed).state
     expect(nextHand.hand).toBe(2)

@@ -20,7 +20,6 @@ export interface HandPlayer extends Seat {
   committed: number
   streetChips: number
   actedAt: number | null
-  handTimeLeftMs?: number
 }
 
 export interface Award {

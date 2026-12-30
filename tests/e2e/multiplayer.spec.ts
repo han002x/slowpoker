@@ -16,7 +16,7 @@ test("two players join, complete hands, reload and see persistent results", asyn
     await host.getByRole("button", { name: "Create room" }).click()
     const dialog = host.getByRole("dialog")
     await expect(dialog.getByRole("checkbox")).toHaveCount(0)
-    await expect(dialog.getByLabel("Player time per hand (seconds)")).toHaveAttribute("placeholder", "Unlimited")
+    await expect(dialog.getByLabel("Player time per turn (seconds)")).toHaveAttribute("placeholder", "Unlimited")
     await dialog.getByLabel("Room name").fill("Friday Poker")
     await dialog.getByLabel("Seats").selectOption("2")
     await dialog.getByRole("button", { name: "Create room" }).click()
@@ -220,7 +220,7 @@ test("a tournament with unlimited player time waits for a disconnected player an
   }
 })
 
-test("a mobile host raises on a timed hand clock and an invited player can correct a code and confirm all in", async ({ browser, baseURL }) => {
+test("a mobile host raises on a timed turn clock and an invited player can correct a code and confirm all in", async ({ browser, baseURL }) => {
   const host = await browser.newPage({ baseURL, viewport: { width: 320, height: 568 } })
   const guest = await browser.newPage({ baseURL, viewport: { width: 375, height: 667 } })
   try {
@@ -228,9 +228,9 @@ test("a mobile host raises on a timed hand clock and an invited player can corre
     await host.getByRole("button", { name: "Create room" }).click()
     const dialog = host.getByRole("dialog")
     await dialog.getByLabel("Room name").fill("Friday night with a very long table name")
-    await dialog.getByLabel("Player time per hand (seconds)").fill("90")
+    await dialog.getByLabel("Player time per turn (seconds)").fill("90")
     await dialog.getByRole("button", { name: "Create room" }).click()
-    await expect(host.getByText("90s per player each hand")).toBeVisible()
+    await expect(host.getByText("90s per turn")).toBeVisible()
     const invitation = await host.getByLabel("Invitation address").inputValue()
     await guest.goto(invitation)
     const code = guest.getByRole("textbox", { name: "Room code" })
