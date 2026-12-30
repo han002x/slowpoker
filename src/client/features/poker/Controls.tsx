@@ -2,7 +2,7 @@ import { Clock3, Minus, Plus, Sparkles } from "lucide-react"
 import { useEffect, useState, useSyncExternalStore } from "react"
 import * as Dialog from "@radix-ui/react-dialog"
 import type { CSSProperties } from "react"
-import { showdownMs, turnMs } from "../../../game/engine"
+import { showdownMs } from "../../../game/engine"
 import type { PlayerAction } from "../../../game/types"
 import type { GameView } from "../../../shared/contracts"
 import { ChipStack } from "../../components/chips"
@@ -32,11 +32,11 @@ function useRemaining(deadline: number | null, serverTime: number) {
   return remainingMs
 }
 
-function Countdown({ remainingMs, durationMs }: { remainingMs: number; durationMs: number }) {
+function Countdown({ remainingMs, durationMs, decision }: { remainingMs: number; durationMs: number; decision: boolean }) {
   const seconds = Math.ceil(remainingMs / 1000)
   const pct = Math.min(100, Math.max(0, (remainingMs / durationMs) * 100))
-  const urgent = seconds <= 8 && durationMs === turnMs
-  const warning = seconds <= 15 && !urgent && durationMs === turnMs
+  const urgent = decision && seconds <= 8
+  const warning = decision && seconds <= 15 && !urgent
 
   return (
     <div className="countdown-group">
@@ -59,12 +59,14 @@ export function Controls({
   playerId,
   busy,
   runout,
+  decisionTimeMs,
   onAction,
 }: {
   game: GameView
   playerId?: string
   busy: boolean
   runout: RunoutPresentation
+  decisionTimeMs: number
   onAction: (action: PlayerAction) => void
 }) {
   const { legal, deadline, serverTime, phase } = game
@@ -99,7 +101,8 @@ export function Controls({
     ? <span className="runout-street-chip">{runout.stageLabel ?? "Run-out"}</span>
     : game.pausedMs !== null
       ? <span className="paused-clock" role="status"><Clock3 size={14} /> Paused · {Math.ceil(game.pausedMs / 1000)}s left</span>
-      : deadline !== null && <Countdown remainingMs={remainingMs} durationMs={phase === "showdown" ? showdownMs : turnMs} />
+      : deadline !== null && <Countdown remainingMs={remainingMs}
+        durationMs={phase === "showdown" ? showdownMs : decisionTimeMs} decision={phase !== "showdown"} />
 
   // At the maximum, send an all-in so the history records the decision correctly.
   const bounds = legal?.raise

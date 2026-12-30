@@ -20,6 +20,7 @@ export interface HandPlayer extends Seat {
   committed: number
   streetChips: number
   actedAt: number | null
+  handTimeLeftMs?: number
 }
 
 export interface Award {
@@ -41,6 +42,7 @@ export interface TableRules {
   blindMode?: "fixed" | "hands" | "minutes"
   blindInterval?: number
   idleMode?: boolean
+  handTimeSeconds?: number | null
 }
 
 export interface RunoutInfo {
@@ -58,6 +60,7 @@ export interface GameState {
     maxLevel: number
   }
   idle?: { seenAt: number; remainingMs: number }
+  handTimeSeconds?: number
   phase: Exclude<GamePhase, "waiting">
   hand: number
   dealer: number
