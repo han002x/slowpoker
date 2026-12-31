@@ -48,6 +48,7 @@ export const roomMembers = pgTable("room_members", {
   playerId: uuid("player_id").notNull().references(() => profiles.id),
   seat: integer().notNull(),
   lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
+  lastVisibleAt: timestamp("last_visible_at", { withTimezone: true }),
 }, (table) => [primaryKey({ columns: [table.roomId, table.playerId] })])
 
 export const games = pgTable("games", {

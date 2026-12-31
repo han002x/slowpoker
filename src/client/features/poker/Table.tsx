@@ -10,6 +10,7 @@ import { Avatar } from "../../components/ui"
 import { chips } from "../../lib/api"
 import { useSoundEnabled } from "../../lib/sound"
 import type { ChipDisplay } from "./useChipDisplay"
+import type { Presence } from "./useRoom"
 import type { RunoutPresentation } from "./useRunout"
 
 const positions: Record<number, [number, number][]> = {
@@ -117,7 +118,7 @@ export const Table = memo(function Table({
   display,
   members,
   playerId,
-  online,
+  presence,
   runout,
   decisionTimeMs,
   footer,
@@ -126,7 +127,7 @@ export const Table = memo(function Table({
   game: GameView | null
   members: Member[]
   playerId: string
-  online: string[]
+  presence: Presence
   runout: RunoutPresentation
   decisionTimeMs: number | null
   footer?: ReactNode
@@ -378,7 +379,7 @@ export const Table = memo(function Table({
                     durationMs={decisionTimeMs}
                   />
                 )}
-                <Avatar player={player} online={isYou || online.includes(player.id)} />
+                <Avatar player={player} status={presence[player.id]} />
                 <div className="seat-copy">
                   <strong title={player.name}>
                     {guestCode ? <><span className="guest-prefix">Guest </span>{guestCode}</> : label}

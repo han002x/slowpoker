@@ -440,7 +440,19 @@ fieldset { margin: 0; padding: 0; border: 0; }
 .avatar-rose { background: linear-gradient(180deg, #6e404c, #4e2c35); color: #ffd3d8; }
 .avatar-sky { background: linear-gradient(180deg, #2c596a, #1e3f4b); color: #c9f1fc; }
 .avatar-plum { background: linear-gradient(180deg, #5d406c, #412c4c); color: #f4dcff; }
-.avatar-online { position: absolute; z-index: 1; width: 9px; height: 9px; border: 2px solid var(--panel); background: #aee58a; border-radius: 50%; right: -2px; bottom: -2px; box-shadow: 0 0 6px rgba(174, 229, 138, 0.55); }
+.avatar-status {
+  position: absolute;
+  z-index: 1;
+  right: -3px;
+  bottom: -3px;
+  width: 11px;
+  height: 11px;
+  border: 2px solid var(--panel);
+  border-radius: 50%;
+}
+.avatar-status[data-status="Active"] { background: #4ade80; }
+.avatar-status[data-status="Idle"] { background: #fb923c; }
+.avatar-status[data-status="Offline"] { background: #f85353; }
 .empty-state { padding: 28px; }
 .scroll-table { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; text-align: left; font-size: .87rem; font-variant-numeric: tabular-nums; }
@@ -2334,7 +2346,7 @@ td small { display: block; color: var(--muted); font-size: .72rem; }
 .players-list { display: grid; gap: 9px; padding: 12px 0 7px; }
 .players-list li { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: .8rem; font-weight: 750; }
 .players-list li > span:nth-child(2) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.players-list small { margin-left: auto; color: var(--muted); font-weight: 650; }
+.players-list small { margin-left: auto; white-space: nowrap; color: var(--muted); font-weight: 650; }
 .players-panel .seats-open { margin-top: 4px; font-size: .74rem; }
 .history-panel { min-width: 0; }
 .history-actions { margin-top: 9px; max-height: 260px; overflow-y: auto; }
@@ -2717,6 +2729,9 @@ td small { display: block; color: var(--muted); font-size: .72rem; }
   }
   .seat-bet .chip-3d { width: 9px; height: 6px; }
   .seat-bet .chip-3d + .chip-3d { display: none; }
+  .table-seat:is([data-bet-dir="down-left"], [data-bet-dir="up-left"]) {
+    --compact-status-inset: -4px -4px auto auto;
+  }
   .table-seat:is([data-bet-dir="down-left"], [data-bet-dir="up-left"]) :is(.dealer-button, .blind-token) {
     left: auto;
     right: calc(100% - 6px);
@@ -2790,7 +2805,9 @@ td small { display: block; color: var(--muted); font-size: .72rem; }
 @media (max-width: 530px) {
   .room-playing .room-rankings { width: 44px; padding: 0; }
   .room-playing .room-rankings > span { display: none; }
-  .room-playing .seat-badge .avatar { display: none; }
+  .room-playing .seat-badge .avatar { display: contents; }
+  .room-playing .seat-badge :is(.avatar-initials, .avatar-art) { display: none; }
+  .room-playing .seat-badge .avatar-status { inset: var(--compact-status-inset, -4px auto auto -4px); }
   .room-playing .seat-badge { justify-content: center; text-align: center; padding-inline: 4px; }
   .room-playing .seat-copy strong { max-width: 48px; font-size: .68rem; }
   .room-playing .seat-stack { font-size: .63rem; }
@@ -2833,7 +2850,9 @@ td small { display: block; color: var(--muted); font-size: .72rem; }
 }
 @container poker-felt (width < 650px) {
   [data-seats="9"] :is(.community .playing-card, .empty-card) { max-width: 8cqw; }
-  [data-seats="9"] .seat-badge .avatar { display: none; }
+  [data-seats="9"] .seat-badge .avatar { display: contents; }
+  [data-seats="9"] .seat-badge :is(.avatar-initials, .avatar-art) { display: none; }
+  [data-seats="9"] .seat-badge .avatar-status { inset: -4px auto auto -4px; }
   [data-seats="9"] .seat-badge { min-width: 50px; justify-content: center; text-align: center; padding-inline: 4px; }
   [data-seats="9"] .seat-bet { justify-content: center; }
   [data-seats="9"] .seat-stack { font-size: min(.63rem, 2.75cqw); }

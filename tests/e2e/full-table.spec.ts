@@ -56,6 +56,10 @@ test("eight guests join, play an all-in hand, and see their results", async ({ b
           && Math.min(left.bottom, right.bottom) - Math.max(left.top, right.top) > 2
         return {
           width: innerWidth,
+          coveredStatuses: Array.from(felt.querySelectorAll(".avatar-status")).filter((dot) => {
+            const marker = dot.closest(".seat-badge")!.querySelector(".dealer-button, .blind-token")
+            return marker && overlaps(dot.getBoundingClientRect(), marker.getBoundingClientRect())
+          }).length,
           collisions: Array.from(felt.querySelectorAll(".seat-badge, .hole-cards")).filter((element) =>
             overlaps(element.getBoundingClientRect(), board)).map((element) => element.parentElement!.textContent),
           clipped: Array.from(felt.querySelectorAll(".seat-badge, .hole-cards")).filter((element) => {
@@ -66,7 +70,7 @@ test("eight guests join, play an all-in hand, and see their results", async ({ b
         }
       })
       expect(layout, `Poker table at ${layout.width}px`).toMatchObject({
-        collisions: [], clipped: [], overflow: false,
+        collisions: [], clipped: [], coveredStatuses: 0, overflow: false,
       })
     }
 
@@ -133,6 +137,8 @@ test("a stalled room poll times out and recovers automatically", async ({ page }
   // Leaving this request pending simulates a connection that neither responds nor fails.
   await page.route("**/api/rooms/*/sync", () => {}, { times: 1 })
   await expect(page.getByText("Reconnecting…", { exact: true })).toBeVisible()
+  await expect(page.getByTestId("your-seat").locator(".avatar-status")).toHaveCount(0)
   await expect(page.getByText("1 online", { exact: true })).toBeVisible()
+  await expect(page.getByTestId("your-seat").getByRole("img", { name: "Active" })).toBeVisible()
   await expect(page.getByRole("alert")).toHaveCount(0)
 })
