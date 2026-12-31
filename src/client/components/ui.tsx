@@ -39,19 +39,20 @@ export function Dialog({ open, onOpenChange, title, description, children }: {
   </DialogPrimitive.Root>
 }
 
-export function Avatar({ player, online, className = "" }: {
-  player: Pick<Profile, "name" | "avatar">; online?: boolean; className?: string
+export type PlayerStatus = "Active" | "Idle" | "Offline"
+
+export function Avatar({ player, status, className = "" }: {
+  player: Pick<Profile, "name" | "avatar">; status?: PlayerStatus; className?: string
 }) {
-  if (isPresetAvatar(player.avatar)) {
-    return <span className={clsx("avatar", "avatar-preset", className)} data-avatar={player.avatar} aria-hidden="true">
-      <PresetAvatarArt id={player.avatar} />
-      {online && <span className="avatar-online" />}
-    </span>
-  }
-  const initials = [...player.name.trim().split(/\s+/).slice(0, 2).map((word) => [...word][0])].join("").toUpperCase()
-  return <span className={clsx("avatar", `avatar-${player.avatar}`, className)} data-avatar={player.avatar} aria-hidden="true">
-    {initials}
-    {online && <span className="avatar-online" />}
+  const { avatar, name } = player
+  const preset = isPresetAvatar(avatar)
+  return <span className={clsx("avatar", preset ? "avatar-preset" : `avatar-${avatar}`, className)} data-avatar={avatar}>
+    {preset ? <PresetAvatarArt id={avatar} /> : (
+      <span className="avatar-initials" aria-hidden="true">
+        {name.trim().split(/\s+/).slice(0, 2).map((word) => [...word][0]).join("").toUpperCase()}
+      </span>
+    )}
+    {status && <span className="avatar-status" data-status={status} role="img" aria-label={status} title={status} />}
   </span>
 }
 

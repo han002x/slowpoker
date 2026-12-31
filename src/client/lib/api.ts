@@ -6,7 +6,7 @@ export class ApiError extends Error {
 
 export async function api<T>(
   path: string,
-  request?: { method?: "POST" | "PATCH"; body?: unknown; signal?: AbortSignal },
+  request?: { method?: "POST" | "PATCH" | "PUT"; body?: unknown; signal?: AbortSignal },
 ): Promise<T> {
   const response = await fetch(`/api${path}`, {
     method: request?.method ?? "GET",

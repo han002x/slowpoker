@@ -1,20 +1,45 @@
 import { useEffect, useMemo, useRef, useState } from "react"
-import type { PlayerAction } from "../../../game/types"
-import type { GameView, RoomSync, RoomView } from "../../../shared/contracts"
+import type { PlayerAction, PreTurnAction } from "../../../game/types"
+import type { GameView, RoomMessage, RoomSync, RoomView } from "../../../shared/contracts"
+import { chatHistoryLimit } from "../../../shared/schemas"
+import type { PlayerStatus } from "../../components/ui"
 import { api, ApiError, formatError } from "../../lib/api"
 
 type Refresh = "game" | "room" | "poll"
+export type Presence = Partial<Record<string, PlayerStatus>>
 const refreshTimeoutMs = 8000
+
+function samePreTurn(a: PreTurnAction | null, b: PreTurnAction | null) {
+  if (a?.type === "raise") return b?.type === "raise" && a.amount === b.amount
+  return a?.type === b?.type
+}
 
 export function useRoom(roomId: string) {
   const [room, setRoom] = useState<RoomView | null>(null)
   const [game, setGame] = useState<GameView | null>(null)
-  const [online, setOnline] = useState<string[]>([])
+  const [messages, setMessages] = useState<RoomMessage[]>([])
+  const [presence, setPresence] = useState<Presence>({})
   const [connection, setConnection] = useState<"connecting" | "live" | "reconnecting">("connecting")
   const [error, setError] = useState("")
-  const controls = useRef<{ refresh: (kind: Refresh) => Promise<void>; applyGame: (game: GameView) => void }>(null)
+  const [pending, setPending] = useState<{ id: string; version: number; action: PreTurnAction | null } | null>(null)
+  const preTurnSeq = useRef(0)
+  const preTurnWrites = useRef(Promise.resolve())
+  const controls = useRef<{
+    refresh: (kind: Refresh) => Promise<void>
+    applyGame: (game: GameView) => void
+  }>(null)
+
+  function receive(incoming: RoomMessage[]) {
+    // A send response and a poll can deliver the same message in either order.
+    setMessages((current) => {
+      const byVersion = new Map(current.map((message) => [message.version, message]))
+      for (const message of incoming) byVersion.set(message.version, message)
+      return [...byVersion.values()].sort((a, b) => a.version - b.version).slice(-chatHistoryLimit)
+    })
+  }
 
   useEffect(() => {
+    let chatCursor = 0
     let active = true
     let latestRoom: RoomView | null = null
     let latestGame: GameView | null = null
@@ -49,7 +74,7 @@ export function useRoom(roomId: string) {
       if (next.refreshAt !== null && !(pausesWhenAway && document.hidden)) {
         timer = setTimeout(() => { void refresh("game") }, Math.max(150, next.refreshAt - next.serverTime + 120))
       }
-      if (latestGame?.version === next.version) return
+      if (latestGame?.version === next.version && samePreTurn(latestGame.preTurn, next.preTurn)) return
       latestGame = next
       setGame(next)
       if (next.phase === "completed" && latestRoom?.game?.status === "playing") {
@@ -70,8 +95,18 @@ export function useRoom(roomId: string) {
         try {
           let version: number | null = null
           if (task !== "game" || !latestRoom || reconnecting) {
-            const { room: next, online, version: serverVersion } = await requestRefresh<RoomSync>(`/rooms/${roomId}/sync`, "POST")
+            const params = new URLSearchParams()
+            if (document.hidden) params.set("away", "1")
+            if (chatCursor) params.set("after", String(chatCursor))
+            const query = params.size ? `?${params}` : ""
+            const { room: next, online, idle, version: serverVersion, messages } =
+              await requestRefresh<RoomSync>(`/rooms/${roomId}/sync${query}`, "POST")
             if (!active) break
+            // Only polls advance the cursor. A send can arrive ahead of another player's message.
+            if (messages.length) {
+              chatCursor = messages[messages.length - 1].version
+              receive(messages)
+            }
             if (latestRoom?.game?.id !== next.game?.id) {
               latestGame = null
               setGame(null)
@@ -85,15 +120,21 @@ export function useRoom(roomId: string) {
             })
             latestRoom = membersUnchanged ? { ...next, members: previousMembers } : next
             setRoom(latestRoom)
-            setOnline((previous) => previous.length === online.length && previous.every((id, index) => id === online[index])
-              ? previous : online)
+            const statuses: Presence = {}
+            for (const { id } of next.members) {
+              statuses[id] = !online.includes(id) ? "Offline" : idle.includes(id) ? "Idle" : "Active"
+            }
+            setPresence((previous) => membersUnchanged && next.members.every(({ id }) => previous[id] === statuses[id])
+              ? previous : statuses)
             version = serverVersion
           }
           if (latestRoom.game?.id && (task !== "poll" || reconnecting || !latestGame ||
             (version !== null && version > latestGame.version))) {
             const away = latestRoom.handTimeSeconds == null && latestRoom.blindMode === "minutes" && document.hidden ? "?away=1" : ""
+            const seq = preTurnSeq.current
             const current = await requestRefresh<GameView>(`/games/${latestRoom.game.id}${away}`)
-            applyGame(current)
+            // A read started before a private edit can return the same public version.
+            if (seq === preTurnSeq.current || current.version !== latestGame?.version) applyGame(current)
           }
           if (!active) break
           reconnecting = false
@@ -105,7 +146,7 @@ export function useRoom(roomId: string) {
             reconnecting = true
             pollAllowed = !(error instanceof ApiError && (error.status === 401 || error.status === 404))
             setConnection("reconnecting")
-            setOnline([])
+            setPresence({})
             setError(formatError(error))
           }
         }
@@ -139,15 +180,22 @@ export function useRoom(roomId: string) {
     if (!game || !members) return game
     return {
       ...game,
+      preTurn: pending?.id === game.id && pending.version === game.version ? pending.action : game.preTurn,
       players: game.players.map((player) => {
         const member = members.find(({ id }) => id === player.id)
         return member ? { ...player, name: member.name, avatar: member.avatar } : player
       }),
     }
-  }, [game, members])
+  }, [game, members, pending])
 
   return {
-    room, game: tableGame, error, connection, online,
+    room, game: tableGame, error, connection, presence, messages,
+    async sendMessage(text: string) {
+      const message = await api<RoomMessage>(`/rooms/${roomId}/messages`, {
+        method: "POST", body: { text }, signal: AbortSignal.timeout(refreshTimeoutMs),
+      })
+      receive([message])
+    },
     refresh: () => controls.current?.refresh("room"),
     async start() {
       await api(`/rooms/${roomId}/start`, { method: "POST" })
@@ -162,6 +210,32 @@ export function useRoom(roomId: string) {
       } catch (error) {
         await controls.current?.refresh("game")
         throw error
+      }
+    },
+    async setPreTurn({ id, version, hand, phase }: GameView, action: PreTurnAction | null) {
+      // Serialize writes so a delayed toggle cannot overwrite a subsequent Undo.
+      const seq = ++preTurnSeq.current
+      setPending({ id, version, action })
+      const write = preTurnWrites.current.then(async () => {
+        if (seq !== preTurnSeq.current) return
+        const next = await api<GameView>(`/games/${id}/pre-turn`, {
+          method: "PUT", body: { version, hand, phase, action }, signal: AbortSignal.timeout(refreshTimeoutMs),
+        })
+        if (seq === preTurnSeq.current) {
+          ++preTurnSeq.current
+          setPending(null)
+        }
+        controls.current?.applyGame(next)
+      })
+      preTurnWrites.current = write.catch(() => {})
+      try {
+        await write
+      } catch (error) {
+        if (seq === preTurnSeq.current) {
+          setPending(null)
+          await controls.current?.refresh("game")
+          throw error
+        }
       }
     },
   }

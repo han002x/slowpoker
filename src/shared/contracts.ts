@@ -1,4 +1,4 @@
-import type { Card, GameEvent, GamePhase, HandResult, LegalActions, RunoutInfo } from "../game/types"
+import type { Card, GameEvent, GamePhase, HandResult, LegalActions, PreTurnAction, PreTurnOptions, RunoutInfo } from "../game/types"
 import type { ProfileInput, RoomSettings } from "./schemas"
 
 interface PlayerSummary extends ProfileInput { id: string }
@@ -12,10 +12,20 @@ export interface RoomView extends RoomSettings {
   game: { id: string; status: "playing" | "completed" } | null
 }
 
+export interface RoomMessage {
+  version: number
+  playerId: string
+  text: string
+  sentAt: string
+}
+
 export interface RoomSync {
+  messages: RoomMessage[]
   room: RoomView
   version: number | null
   online: string[]
+  /** Online players without a recent visible table. */
+  idle: string[]
 }
 
 export interface RoomSummary {
@@ -52,6 +62,8 @@ export interface GameView extends ActionHistory {
     cards: Card[]
   })[]
   legal: LegalActions | null
+  preTurn: PreTurnAction | null
+  preTurnOptions: PreTurnOptions | null
   result: Omit<HandResult, "players"> | null
   runout: RunoutInfo | null
   blindLevel: number | null

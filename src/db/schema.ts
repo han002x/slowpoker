@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm"
 import { bigint, boolean, doublePrecision, foreignKey, integer, jsonb, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core"
 import type { AnyPgColumn } from "drizzle-orm/pg-core"
-import type { GameState, PlayerAction, Street } from "../game/types"
+import type { GameState, PlayerAction, PreTurnAction, Street } from "../game/types"
 import type { ProfileInput, RoomSettings } from "../shared/schemas"
 
 export const profiles = pgTable("profiles", {
@@ -40,6 +40,7 @@ export const rooms = pgTable("rooms", {
   blindMode: text("blind_mode").$type<RoomSettings["blindMode"]>().notNull().default("fixed"),
   blindInterval: integer("blind_interval").notNull().default(10),
   handTimeSeconds: integer("hand_time_seconds"),
+  chatVersion: integer("chat_version").notNull().default(0),
   currentGameId: uuid("current_game_id").references((): AnyPgColumn => games.id),
 })
 
@@ -48,7 +49,19 @@ export const roomMembers = pgTable("room_members", {
   playerId: uuid("player_id").notNull().references(() => profiles.id),
   seat: integer().notNull(),
   lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
+  lastVisibleAt: timestamp("last_visible_at", { withTimezone: true }),
 }, (table) => [primaryKey({ columns: [table.roomId, table.playerId] })])
+
+export const roomMessages = pgTable("room_messages", {
+  roomId: uuid("room_id").notNull(),
+  version: integer().notNull(),
+  playerId: uuid("player_id").notNull(),
+  text: text().notNull(),
+  sentAt: timestamp("sent_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.roomId, table.version] }),
+  foreignKey({ columns: [table.roomId, table.playerId], foreignColumns: [roomMembers.roomId, roomMembers.playerId] }).onDelete("cascade"),
+])
 
 export const games = pgTable("games", {
   id: uuid().defaultRandom().primaryKey(),
@@ -68,6 +81,14 @@ export const gameStates = pgTable("game_states", {
   version: integer().notNull(),
   snapshot: jsonb().$type<GameState>().notNull(),
 })
+
+export const gamePreTurns = pgTable("game_pre_turns", {
+  gameId: uuid("game_id").notNull().references(() => games.id, { onDelete: "cascade" }),
+  playerId: uuid("player_id").notNull().references(() => profiles.id, { onDelete: "cascade" }),
+  hand: integer().notNull(),
+  phase: text().$type<Street>().notNull(),
+  action: jsonb().$type<PreTurnAction>().notNull(),
+}, (table) => [primaryKey({ columns: [table.gameId, table.playerId] })])
 
 export const gameActions = pgTable("game_actions", {
   gameId: uuid("game_id").notNull(),

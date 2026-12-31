@@ -8,6 +8,15 @@ export type PlayerAction =
   | { type: "fold" | "check" | "call" | "all_in" }
   | { type: "raise"; amount: number }
 
+export type PreTurnAction =
+  | { type: "check_fold" }
+  | { type: "call_any" }
+  | { type: "raise"; amount: number }
+
+export interface PreTurnOptions {
+  raise: { min: number; max: number } | null
+}
+
 export interface Seat {
   id: string
   seat: number
@@ -20,7 +29,6 @@ export interface HandPlayer extends Seat {
   committed: number
   streetChips: number
   actedAt: number | null
-  handTimeLeftMs?: number
 }
 
 export interface Award {

@@ -24,19 +24,37 @@ export const roomSettingsSchema = z.object({
 }).refine(({ smallBlind, bigBlind, startingChips }) => smallBlind < bigBlind && bigBlind <= startingChips,
   "Use a small blind below the big blind, and a big blind within the starting stack")
 
+export const chatHistoryLimit = 100
+export const maxMessageLength = 240
+export const messageSchema = z.object({
+  text: z.string().trim().min(1, "Enter a message").max(maxMessageLength).regex(/^[^\u0000-\u001f\u007f]+$/u, "Enter a single line of text"),
+})
+export const chatCursorSchema = z.coerce.number().int().min(0).max(2_147_483_647).default(0)
 export const joinSchema = z.object({ code: roomCodeSchema })
 export const profileSchema = z.object({
   name: z.string().trim().min(1).max(24),
   avatar: z.enum(avatars),
 })
+const raiseSchema = z.object({ type: z.literal("raise"), amount: z.number().int().positive().max(900_000) })
 export const actionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("fold") }),
   z.object({ type: z.literal("check") }),
   z.object({ type: z.literal("call") }),
-  z.object({ type: z.literal("raise"), amount: z.number().int().positive().max(900_000) }),
+  raiseSchema,
   z.object({ type: z.literal("all_in") }),
 ])
 export const actionRequestSchema = z.object({ id: idSchema, version: versionSchema, action: actionSchema })
+const preTurnActionSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("check_fold") }),
+  z.object({ type: z.literal("call_any") }),
+  raiseSchema,
+])
+export const preTurnRequestSchema = z.object({
+  hand: z.number().int().positive(),
+  phase: z.enum(["preflop", "flop", "turn", "river"]),
+  version: versionSchema,
+  action: preTurnActionSchema.nullable(),
+})
 export const historyQuerySchema = z.object({ before: z.coerce.number().int().positive().max(2_147_483_647) })
 
 export type RoomSettings = z.infer<typeof roomSettingsSchema>

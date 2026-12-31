@@ -1,6 +1,6 @@
 import { ArrowRight, CirclePlus, Coins, KeyRound, Layers, LockKeyhole, UsersRound } from "lucide-react"
 import { useEffect, useState } from "react"
-import type { FormEvent } from "react"
+import type { FormEvent, MouseEvent } from "react"
 import { maxHandTimeSeconds, roomCodeSchema, roomSettingsSchema } from "../../../shared/schemas"
 import type { RoomSummary, RoomView } from "../../../shared/contracts"
 import { Button, Dialog, ErrorText, Input } from "../../components/ui"
@@ -9,7 +9,7 @@ import { navigate } from "../../lib/navigation"
 import { PlayerId } from "./PlayerId"
 
 const tableStatus: Record<RoomSummary["status"], string> = {
-  waiting: "Waiting to start",
+  waiting: "Waiting",
   playing: "In progress",
   completed: "Completed",
 }
@@ -102,8 +102,17 @@ export default function Lobby({ publicId, invite }: { publicId: string; invite?:
     </form>
     {!create && <ErrorText>{error}</ErrorText>}
   </article>
+  const orderedTables = tables ? [...active, ...tables.filter((table) => table.status !== "playing")] : []
+  function openRoom(event: MouseEvent<HTMLAnchorElement>, id: string) {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
+    event.preventDefault()
+    navigate(`/room/${id}`)
+  }
   const tablePanel = <section className={`surface my-tables${resume ? " lobby-primary" : ""}`} aria-labelledby="my-tables-heading">
-    <h2 id="my-tables-heading" className="eyebrow"><Layers size={16} /> My tables</h2>
+    <div className="my-tables-header">
+      <h2 id="my-tables-heading" className="eyebrow"><Layers size={16} /> My tables</h2>
+      {orderedTables.length > 0 && <span className="my-tables-count" aria-label={`${orderedTables.length} tables`}>{orderedTables.length}</span>}
+    </div>
     {tablesError ? <>
       <ErrorText>{tablesError}</ErrorText>
       <Button variant="outline" onClick={() => {
@@ -111,14 +120,13 @@ export default function Lobby({ publicId, invite }: { publicId: string; invite?:
         setTablesAttempt((current) => current + 1)
       }}>Retry</Button>
     </> : tables === null ? <p className="muted">Loading your tables…</p>
-      : tables.length ? <ul className="my-tables-list" tabIndex={0} aria-label="Your rooms">
-        {[...active, ...tables.filter((table) => table.status !== "playing")].map(({ id, name, status }) => <li key={id}>
-          <a href={`/room/${id}`}>
-            <strong>{name}</strong>
-            <span className="muted">{tableStatus[status]}</span>
-            {resume && status === "playing"
-              ? <span className="button button-primary">Return to table <ArrowRight size={16} /></span>
-              : <ArrowRight size={16} />}
+      : orderedTables.length ? <ul className="my-tables-list" tabIndex={orderedTables.length > 4 ? 0 : undefined} aria-label="Your rooms">
+        {orderedTables.map(({ id, name, status }) => <li key={id}>
+          <a className={`my-table-link my-table-${status}`} href={`/room/${id}`} title={name} onClick={(event) => openRoom(event, id)}>
+            <span className="my-table-dot" aria-hidden="true" />
+            <strong className="my-table-name">{name}</strong>
+            <span className="my-table-status">{tableStatus[status]}</span>
+            <ArrowRight size={14} className="my-table-arrow" aria-hidden="true" />
           </a>
         </li>)}
       </ul> : <p className="muted">Tables you create or join will appear here.</p>}
@@ -187,12 +195,12 @@ export default function Lobby({ publicId, invite }: { publicId: string; invite?:
           <p className="muted mode-note">New blinds take effect on the next deal.</p>
         </div>}
         <div className="hand-time-field">
-          <label>Player time per hand (seconds)
+          <label>Player time per turn (seconds)
             <Input name="handTimeSeconds" type="number" min={1} max={maxHandTimeSeconds}
               placeholder="Unlimited" aria-describedby="hand-time-note" />
           </label>
           <p id="hand-time-note" className="mode-note">
-            Leave blank for unlimited time. When set, clocks run on your turns and reset each hand.
+            Leave blank for unlimited time. When set, each player gets a fresh clock on every turn.
           </p>
         </div>
         <ErrorText>{error}</ErrorText>

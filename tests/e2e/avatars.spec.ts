@@ -69,6 +69,7 @@ test("preset profile avatars filter by category, persist across reload, and rend
   await page.getByLabel("Room name").fill("Royal Deck Table")
   await page.getByRole("button", { name: "Create room" }).last().click()
   await expect(page.locator(".players-list .avatar[data-avatar='slowpoke'] svg.avatar-art")).toBeVisible()
+  await expect(page.getByTestId("your-seat").getByRole("img", { name: "Active" })).toBeVisible()
 
   // Verify legacy monogram selection continues to work.
   await page.getByRole("link", { name: "Profile" }).click()

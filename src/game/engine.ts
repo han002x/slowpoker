@@ -57,7 +57,7 @@ function advance(state: GameState, after: number, now: number) {
     const next = clockwise(state.players, after).find((player) => needsAction(state, player))
     if (next) {
       state.actor = next.seat
-      state.deadline = next.handTimeLeftMs === undefined ? null : now + next.handTimeLeftMs
+      state.deadline = state.handTimeSeconds === undefined ? null : now + state.handTimeSeconds * 1000
       if (state.idle) state.idle = { seenAt: now, paused: true }
       return
     }
@@ -93,7 +93,6 @@ export function deal(
   const handTimeSeconds = rules.handTimeSeconds ?? undefined
   const players: HandPlayer[] = seats.map(({ id, seat, stack }) => ({
     id, seat, stack, cards: [], folded: stack === 0, committed: 0, streetChips: 0, actedAt: null,
-    handTimeLeftMs: handTimeSeconds === undefined ? undefined : handTimeSeconds * 1000,
   }))
   const active = players.filter((player) => player.stack > 0)
   if (active.length < 2 || seats.length > 9 || new Set(seats.map((player) => player.id)).size !== seats.length
@@ -150,9 +149,6 @@ function applyAction(
     commit(player, action.amount - player.streetChips)
   } else if (action.type === "all_in" && legal.allIn) commit(player, player.stack)
   else throw new InvalidAction("Action is not available")
-  if (player.handTimeLeftMs !== undefined && state.deadline !== null) {
-    player.handTimeLeftMs = Math.min(player.handTimeLeftMs, Math.max(0, state.deadline - now))
-  }
   const increase = player.streetChips - state.bet
   if (increase > 0) {
     if (increase >= state.minRaise) state.minRaise = increase

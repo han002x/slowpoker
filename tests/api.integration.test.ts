@@ -4,7 +4,7 @@ import { createApp } from "../src/server/app"
 import { runoutDurationMs, showdownMs } from "../src/game/engine"
 import type { PlayerAction } from "../src/game/types"
 import { calculateTournamentRating, gameScoreDelta } from "../src/game/rating"
-import type { ActionHistory, GameView, PlayerStats, Profile, RoomSummary, RoomSync, RoomView, Standing, TournamentStanding } from "../src/shared/contracts"
+import type { ActionHistory, GameView, PlayerStats, Profile, RoomMessage, RoomSummary, RoomSync, RoomView, Standing, TournamentStanding } from "../src/shared/contracts"
 import { testDatabase } from "./support/database"
 
 let database: Awaited<ReturnType<typeof testDatabase>>
@@ -88,7 +88,7 @@ test("private room, concurrent actions, idempotency, deadlines, snapshots, and r
   const syncPath = `/rooms/${room.id}/sync`
   expect((await request(syncPath, outsider, {})).status).toBe(404)
   const sync = async (player: string) => json<RoomSync>(await request(syncPath, player, {}))
-  expect(await sync(host)).toEqual({ room, online: [host], version: null })
+  expect(await sync(host)).toEqual({ room, online: [host], idle: [], version: null, messages: [] })
   expect((await request(`/rooms/${room.id}/start`, host, {})).status).toBe(409)
   const joined = await json<RoomView>(await request("/rooms/join", guest, { code: room.code.toLowerCase() }))
   expect(joined.members.map((member) => member.id)).toEqual([host, guest])
@@ -163,12 +163,35 @@ test("private room, concurrent actions, idempotency, deadlines, snapshots, and r
   await database.db.execute(sql`update room_members set last_seen_at = now() - interval '1 minute'
     where room_id = ${room.id} and player_id = ${guest}`)
   const updated = await sync(host)
-  expect(updated.online).toEqual([host])
+  expect(updated).toMatchObject({ online: [host], idle: [] })
   expect(updated.version).toBe(reads[0].version)
   expect(JSON.stringify(updated)).not.toMatch(/"cards"|"deck"|"snapshot"/)
 })
 
-test("room hand clocks persist across turns and refill on the next deal", async () => {
+test("room presence distinguishes hidden tabs, visible tabs and lost contact", async () => {
+  const [owner, opponent] = await Promise.all([createPlayer(), createPlayer()])
+  const room = await json<RoomView>(await request("/rooms", owner, settings), 201)
+  await json(await request("/rooms/join", opponent, { code: room.code }))
+  const sync = async (player: string, hidden = false) =>
+    json<RoomSync>(await request(`/rooms/${room.id}/sync${hidden ? "?away=1" : ""}`, player, {}))
+
+  expect(await sync(owner)).toMatchObject({ online: [owner], idle: [] })
+  expect(await sync(opponent, true)).toMatchObject({ online: [owner, opponent], idle: [opponent] })
+  // Returning to the table bypasses the background tab's recent write.
+  expect(await sync(opponent)).toMatchObject({ online: [owner, opponent], idle: [] })
+  expect(await sync(opponent, true)).toMatchObject({ idle: [] })
+
+  await database.db.execute(sql`update room_members set last_visible_at = now() - interval '11 seconds',
+    last_seen_at = now() - interval '11 seconds' where room_id = ${room.id} and player_id = ${opponent}`)
+  await sync(opponent, true)
+  expect(await sync(owner)).toMatchObject({ online: [owner, opponent], idle: [opponent] })
+  await database.db.execute(sql`update room_members set last_seen_at = now() - interval '16 seconds'
+    where room_id = ${room.id} and player_id = ${opponent}`)
+  expect(await sync(owner)).toMatchObject({ online: [owner], idle: [] })
+  expect(await sync(opponent)).toMatchObject({ online: [owner, opponent], idle: [] })
+})
+
+test("room turn clocks reset on every action, including after a timeout check", async () => {
   const [owner, opponent] = await Promise.all([createPlayer(), createPlayer()])
   for (const handTimeSeconds of [0, 1.5, 601]) {
     expect((await request("/rooms", owner, { ...settings, handTimeSeconds })).status).toBe(400)
@@ -190,17 +213,32 @@ test("room hand clocks persist across turns and refill on the next deal", async 
   expect(called.deadline).toBe(now + 10_000)
   now += 3_000
   const flop = await submit(opponent, called.version, { type: "check" })
-  expect(flop).toMatchObject({ phase: "flop", actor: 1, deadline: now + 7_000 })
+  expect(flop).toMatchObject({ phase: "flop", actor: 1, deadline: now + 10_000 })
 
-  now += 7_000
+  now += 10_000
   expect((await request(`${path}/actions`, opponent, {
     id: crypto.randomUUID(), version: flop.version, action: { type: "check" },
   })).status).toBe(409)
   const timedOut = await view()
-  expect(timedOut.deadline).toBe(now + 8_000)
+  expect(timedOut.deadline).toBe(now + 10_000)
   expect(timedOut.actions[0]).toMatchObject({ automatic: true, playerId: opponent, action: { type: "check" } })
-  const raised = await submit(owner, timedOut.version, { type: "raise", amount: 10 })
-  expect(raised.deadline).toBe(now)
+
+  // Opponent receives a fresh 10s turn clock on subsequent actions rather than timing out immediately.
+  const turn = await submit(owner, timedOut.version, { type: "check" })
+  expect(turn).toMatchObject({ phase: "turn", actor: 1, deadline: now + 10_000 })
+  now += 2_000
+  const bet = await submit(opponent, turn.version, { type: "raise", amount: 10 })
+  expect(bet).toMatchObject({ phase: "turn", actor: 0, deadline: now + 10_000 })
+  const river = await submit(owner, bet.version, { type: "call" })
+  expect(river).toMatchObject({ phase: "river", actor: 1, deadline: now + 10_000 })
+
+  now += 10_000
+  const riverTimedOut = await view()
+  expect(riverTimedOut.actions[0]).toMatchObject({ automatic: true, playerId: opponent, action: { type: "check" } })
+  const raised = await submit(owner, riverTimedOut.version, { type: "raise", amount: 10 })
+  expect(raised).toMatchObject({ phase: "river", actor: 1, deadline: now + 10_000 })
+  expect((await view()).phase).toBe("river")
+  now += 10_000
   const result = await view()
   expect(result).toMatchObject({ phase: "showdown", deadline: now + showdownMs })
   expect(result.actions[0]).toMatchObject({ automatic: true, playerId: opponent, action: { type: "fold" } })
@@ -562,4 +600,128 @@ test("profile accepts all preset and monogram avatars and rejects unknown ids", 
   await json<Profile>(await patchProfile({ name: "AvatarTester", avatar: "gengar" }))
   const synced = await json<RoomSync>(await request(`/rooms/${room.id}/sync`, playerId, {}))
   expect(synced.room.members[0].avatar).toBe("gengar")
+})
+
+test("room chat is private, ordered across concurrent sends, bounded and independent of play", async () => {
+  const [alice, bob] = await Promise.all([createPlayer(), createPlayer()])
+  const room = await json<RoomView>(await request("/rooms", alice, settings), 201)
+  const path = `/rooms/${room.id}`
+  const send = (player: string, text: string) => request(`${path}/messages`, player, { text, playerId: outsider })
+  const sync = async (after = 0) => json<RoomSync>(await request(`${path}/sync?after=${after}`, bob, {}))
+  expect((await send(outsider, "Hello")).status).toBe(404)
+  for (const invalid of ["   ", "x".repeat(241), "a\u0000b", "two\nlines"]) {
+    expect((await send(alice, invalid)).status).toBe(400)
+  }
+  const first = await json<RoomMessage>(await send(alice, "  Ready?  "), 201)
+  expect(first).toMatchObject({ playerId: alice, text: "Ready?", version: 1 })
+  await json(await request("/rooms/join", bob, { code: room.code }))
+  expect((await sync()).messages).toEqual([first])
+  expect((await request(`${path}/sync`, outsider, {})).status).toBe(404)
+  await json(await request(`${path}/start`, alice, {}), 201)
+  const before = await sync(1)
+  expect(before.messages).toEqual([])
+  const responses = await Promise.all([send(alice, "Hi"), send(bob, "Hello")])
+  expect(responses.map((r) => r.status)).toEqual([201, 201])
+  const after = await sync(1)
+  expect(after.version).toBe(before.version)
+  expect(after.messages.map((m) => m.version)).toEqual([2, 3])
+  expect(after.messages.map((m) => m.text).sort()).toEqual(["Hello", "Hi"])
+  expect((await sync(3)).messages).toEqual([])
+
+  await database.db.execute(sql`
+    insert into room_messages (room_id, version, player_id, text)
+    select ${room.id}, n, ${alice}, 'Message ' || n from generate_series(4, 100) n
+  `)
+  await database.db.execute(sql`update rooms set chat_version = 100 where id = ${room.id}`)
+  await json(await send(bob, "Next"), 201)
+  const retained = (await sync()).messages
+  expect(retained).toHaveLength(100)
+  expect(retained[0].version).toBe(2)
+  expect(retained.at(-1)?.version).toBe(101)
+  await database.db.execute(sql`delete from rooms where id = ${room.id}`)
+  expect((await database.db.execute(sql`select from room_messages where room_id = ${room.id}`)).rows).toEqual([])
+})
+
+async function preTurnTable(handTimeSeconds: number | null = null) {
+  const [button, small, big] = await Promise.all([createPlayer(), createPlayer(), createPlayer()])
+  const room = await json<RoomView>(await request("/rooms", button, { ...settings, capacity: 3, handTimeSeconds }), 201)
+  for (const player of [small, big]) await json(await request("/rooms/join", player, { code: room.code }))
+  const { gameId } = await json<{ gameId: string }>(await request(`/rooms/${room.id}/start`, button, {}), 201)
+  const path = `/games/${gameId}`
+  const view = async (player: string) => json<GameView>(await request(path, player))
+  const queue = async (player: string, action: unknown, status = 200, version = 0) =>
+    json<GameView>(await app.request(`/api${path}/pre-turn`, {
+      method: "PUT",
+      headers: { Cookie: cookies.get(player)!, "Content-Type": "application/json" },
+      body: JSON.stringify({ action, version, hand: 1, phase: "preflop" }),
+    }), status)
+  const play = async (player: string, action: PlayerAction, version = 0, id = crypto.randomUUID()) =>
+    json<GameView>(await request(`${path}/actions`, player, { action, id, version }))
+  return { button, small, big, view, play, queue, room, gameId }
+}
+
+test("pre-turn selection is private, replaceable and reversible without invalidating live decisions", async () => {
+  const { button, small, big, queue, play, view, room } = await preTurnTable()
+  const call = { type: "call_any" } as const
+  await queue(outsider, call, 404)
+  await queue(button, call, 409)
+  await queue(small, { type: "fold" }, 400)
+  await queue(small, { type: "raise", amount: 11 }, 409)
+  await queue(small, { type: "check_fold" })
+  await queue(small, call)
+  expect((await view(small)).preTurn).toEqual(call)
+  expect(await view(button)).toMatchObject({ preTurn: null, preTurnOptions: null, version: 0, actions: [] })
+  expect(JSON.stringify(await view(big))).not.toContain("call_any")
+  const sync = await json<RoomSync>(await request(`/rooms/${room.id}/sync`, button, {}))
+  expect(sync.version).toBe(0)
+  expect(JSON.stringify(sync)).not.toMatch(/preTurn|call_any/)
+  await queue(small, null)
+  await queue(big, call)
+  expect(await play(button, { type: "call" })).toMatchObject({ actor: 1, version: 1 })
+  await queue(big, null) // Undo remains valid after an intervening limp.
+  expect(await play(small, { type: "call" }, 1)).toMatchObject({ actor: 2, version: 2 })
+})
+
+test("queued actions chain once in the prior transaction and cannot leak across streets", async () => {
+  const { button, small, big, queue, play, view, gameId } = await preTurnTable()
+  await queue(small, { type: "raise", amount: 30 })
+  await queue(big, { type: "call_any" })
+  const id = crypto.randomUUID()
+  const next = await play(button, { type: "call" }, 0, id)
+  expect(next).toMatchObject({ actor: 0, version: 3, pot: 70 })
+  expect(next.actions.map(({ playerId, action, chips, automatic }) => [playerId, action, chips, automatic])).toEqual([
+    [big, { type: "call" }, 20, false], [small, { type: "raise", amount: 30 }, 25, false],
+    [button, { type: "call" }, 10, false],
+  ])
+  expect((await play(button, { type: "call" }, 0, id)).version).toBe(3)
+  await queue(small, { type: "check_fold" }, 409) // Their previous decision already executed.
+  await queue(big, { type: "call_any" }, 200, 3)
+  expect(await play(button, { type: "call" }, 3)).toMatchObject({ phase: "flop", actor: 1, version: 4 })
+  await queue(big, { type: "call_any" }, 409, 3)
+  expect((await view(big)).preTurn).toBeNull()
+  expect((await database.db.execute(sql`select * from game_pre_turns where game_id = ${gameId}`)).rows).toHaveLength(0)
+})
+
+test("a raise ahead clears a queued raise immediately and leaves the player a live turn", async () => {
+  const { button, small, big, queue, play, view } = await preTurnTable()
+  const raise = { type: "raise", amount: 100 } as const
+  await queue(big, raise)
+  await play(button, { type: "raise", amount: 20 })
+  expect(await view(big)).toMatchObject({ preTurn: null, preTurnOptions: { raise: null } })
+  await queue(big, raise, 409, 1)
+  expect(await play(small, { type: "fold" }, 1)).toMatchObject({ actor: 2, version: 2 })
+  expect((await view(big)).legal?.raise).toEqual({ min: 30, max: 1000 })
+})
+
+test("a timeout also executes pending decisions, settling the hand once", async () => {
+  const { button, small, big, queue, view, gameId } = await preTurnTable(10)
+  await queue(small, { type: "check_fold" })
+  await queue(big, { type: "call_any" })
+  now += 10_001
+  const [one, two] = await Promise.all([view(button), view(big)])
+  for (const game of [one, two]) {
+    expect(game).toMatchObject({ phase: "showdown", version: 2, preTurn: null, preTurnOptions: null })
+    expect(game.actions.map(({ automatic }) => automatic)).toEqual([false, true])
+  }
+  expect((await database.db.execute(sql`select * from game_results where game_id = ${gameId}`)).rows).toHaveLength(3)
 })
