@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import type { PlayerAction, PreTurnAction } from "../../../game/types"
 import type { GameView, RoomMessage, RoomSync, RoomView } from "../../../shared/contracts"
+import type { MessageContent } from "../../../shared/schemas"
 import { chatHistoryLimit } from "../../../shared/schemas"
 import type { PlayerStatus } from "../../components/ui"
 import { api, ApiError, formatError } from "../../lib/api"
@@ -190,9 +191,9 @@ export function useRoom(roomId: string) {
 
   return {
     room, game: tableGame, error, connection, presence, messages,
-    async sendMessage(text: string) {
+    async sendMessage(content: MessageContent) {
       const message = await api<RoomMessage>(`/rooms/${roomId}/messages`, {
-        method: "POST", body: { text }, signal: AbortSignal.timeout(refreshTimeoutMs),
+        method: "POST", body: content, signal: AbortSignal.timeout(refreshTimeoutMs),
       })
       receive([message])
     },

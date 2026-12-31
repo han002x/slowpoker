@@ -26,9 +26,23 @@ export const roomSettingsSchema = z.object({
 
 export const chatHistoryLimit = 100
 export const maxMessageLength = 240
-export const messageSchema = z.object({
-  text: z.string().trim().min(1, "Enter a message").max(maxMessageLength).regex(/^[^\u0000-\u001f\u007f]+$/u, "Enter a single line of text"),
-})
+export const stickerCaptionLimit = 20
+export const stickerColors = ["gold", "mint", "rose", "sky"] as const
+export const stickerFaces = ["😎", "🤯", "🥶", "🤡", "🐟", "🦈", "🔥", "👑", "🍀", "💸", "🃏", "🎯"] as const
+export const giphyIdSchema = z.string().regex(/^[a-zA-Z0-9]{1,64}$/, "Invalid GIPHY ID")
+const singleLine = (max: number) => z.string().trim().min(1, "Enter a message").max(max)
+  .regex(/^[^\u0000-\u001f\u007f\ud800-\udfff]+$/u, "Enter a single line of text")
+export const messageSchema = z.union([
+  // Older clients send just { text }.
+  z.object({ type: z.literal("text").default("text"), text: singleLine(maxMessageLength) }),
+  z.strictObject({ type: z.literal("gif"), id: giphyIdSchema }),
+  z.strictObject({
+    type: z.literal("sticker"), face: z.enum(stickerFaces), color: z.enum(stickerColors),
+    caption: singleLine(stickerCaptionLimit),
+  }),
+])
+export type MessageContent = z.infer<typeof messageSchema>
+export type MessageMedia = Exclude<MessageContent, { type: "text" }>
 export const chatCursorSchema = z.coerce.number().int().min(0).max(2_147_483_647).default(0)
 export const joinSchema = z.object({ code: roomCodeSchema })
 export const profileSchema = z.object({

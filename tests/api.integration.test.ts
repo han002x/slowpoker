@@ -725,3 +725,26 @@ test("a timeout also executes pending decisions, settling the hand once", async 
   }
   expect((await database.db.execute(sql`select * from game_results where game_id = ${gameId}`)).rows).toHaveLength(3)
 })
+
+test("room chat validates rich messages and preserves text for existing clients", async () => {
+  const alice = await createPlayer()
+  const room = await json<RoomView>(await request("/rooms", alice, settings), 201)
+  const path = `/rooms/${room.id}`
+  const sticker = { type: "sticker", caption: "Nice hand!", face: "🐟", color: "mint" }
+  const gif = { type: "gif", id: "abc123" }
+  const post = (content: unknown) => request(`${path}/messages`, alice, content)
+  expect((await request(`${path}/messages`, outsider, gif)).status).toBe(404)
+  for (const invalid of [
+    { ...gif, id: "https://example.com/1.gif" }, { ...gif, playerId: outsider },
+    { ...sticker, face: "<img>" }, { ...sticker, color: "unknown" }, { ...sticker, caption: "" },
+    { ...sticker, caption: "x".repeat(21) }, { ...sticker, caption: "\ud800" },
+  ]) expect((await post(invalid)).status).toBe(400)
+  const old = await json<RoomMessage>(await post({ text: "Hi 👑" }), 201)
+  const linked = await json<RoomMessage>(await post(gif), 201)
+  const custom = await json<RoomMessage>(await post(sticker), 201)
+  expect(old).toMatchObject({ text: "Hi 👑", media: null })
+  expect(linked).toMatchObject({ text: "https://giphy.com/gifs/abc123", media: gif })
+  expect(custom).toMatchObject({ text: "🐟 Nice hand!", media: sticker })
+  const sync = await json<RoomSync>(await request(`${path}/sync?after=1`, alice, {}))
+  expect(sync.messages).toEqual([linked, custom])
+})
