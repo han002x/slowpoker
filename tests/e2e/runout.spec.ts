@@ -44,7 +44,14 @@ test("pre-flop all-in plays the Dealer's Squeeze + Broadcast run-out without spo
     await expect(soundBtn).toHaveAttribute("aria-pressed", "false")
     await soundBtn.click()
     await expect(host.getByRole("button", { name: "Unmute table sound" })).toHaveAttribute("aria-pressed", "true")
+    const units = host.getByRole("button", { name: "Show amounts in big blinds" })
+    await expect(units).toHaveAttribute("aria-pressed", "true")
+    await units.click()
     await host.reload()
+    await expect(units).toHaveAttribute("aria-pressed", "false")
+    await expect(host.locator(".pot-value")).toHaveText("15")
+    await expect(host.getByTestId("your-seat").locator(".seat-stack")).toHaveText("195")
+    await expect(guest.locator(".pot-value")).toHaveText("1.5 BB")
     await expect(host.getByRole("button", { name: "Unmute table sound" })).toHaveAttribute("aria-pressed", "true")
     await host.getByRole("button", { name: "Unmute table sound" }).click()
 
@@ -55,7 +62,7 @@ test("pre-flop all-in plays the Dealer's Squeeze + Broadcast run-out without spo
 
     await expect(guest.getByRole("heading", { name: "Your turn" })).toBeVisible()
     const callRes = guest.waitForResponse((response) => response.url().endsWith("/actions") && response.ok())
-    await guest.getByRole("button", { name: "Call 190" }).click()
+    await guest.getByRole("button", { name: "Call 19 BB" }).click()
     const settled = await (await callRes).json() as GameView
     expect(settled.runout).toMatchObject({ from: "preflop" })
     expect(settled.board).toHaveLength(5)

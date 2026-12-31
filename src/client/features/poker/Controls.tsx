@@ -7,7 +7,7 @@ import type { PlayerAction } from "../../../game/types"
 import type { GameView } from "../../../shared/contracts"
 import { ChipStack } from "../../components/chips"
 import { Avatar, Button } from "../../components/ui"
-import { chips } from "../../lib/api"
+import { formatChips, type ChipDisplay } from "./useChipDisplay"
 import type { RunoutPresentation } from "./useRunout"
 
 const compact = window.matchMedia("(max-width: 860px), (max-height: 599px)")
@@ -56,6 +56,7 @@ function Countdown({ remainingMs, durationMs, decision }: { remainingMs: number;
 
 export function Controls({
   game,
+  display,
   playerId,
   busy,
   runout,
@@ -65,6 +66,7 @@ export function Controls({
   onStart,
   onAction,
 }: {
+  display: ChipDisplay
   game: GameView
   playerId?: string
   busy: boolean
@@ -120,9 +122,9 @@ export function Controls({
     onAction(allIn ? { type: "all_in" } : { type: "raise", amount: raise })
   }
   const confirmation = <Button className="btn-3d btn-3d-raise" disabled={busy} onClick={submitRaise}>
-    {allIn ? "All in to" : "Raise to"} {chips.format(raise)}
+    {allIn ? "All in to" : "Raise to"} {display.format(raise)}
   </Button>
-  const amounts = canSize && <RaiseAmounts min={bounds.min} max={bounds.max} value={raise} onChange={setRaise}
+  const amounts = canSize && <RaiseAmounts display={display} min={bounds.min} max={bounds.max} value={raise} onChange={setRaise}
     pot={game.pot} blind={game.bigBlind} busy={busy} />
 
   return (
@@ -139,7 +141,7 @@ export function Controls({
           {result && phase === "showdown" && <span className="muted result-note">The next hand starts automatically.</span>}
         </div>
         <div className="controls-heading-meta">
-          {legal && you && <span className="stack-readout">Stack <strong>{chips.format(you.stack)}</strong></span>}
+          {legal && you && <span className="stack-readout">Stack <strong>{display.format(you.stack)}</strong></span>}
           {phase === "completed" && canStart && onStart && (
             <Button className="controls-start-btn" disabled={canStartDisabled} onClick={onStart}>
               Start another game
@@ -175,7 +177,7 @@ export function Controls({
                     <ChipStack amount={won} size="sm" maxChips={4} />
                     <span>
                       {hand && <span className="muted">{hand} · </span>}
-                      <span className="positive">+{chips.format(won)} chips</span>
+                      <span className="positive">+{display.formatWithUnit(won)}</span>
                     </span>
                   </span>
                 </div>
@@ -200,7 +202,7 @@ export function Controls({
                 disabled={busy}
                 onClick={() => onAction({ type: legal.check ? "check" : "call" })}
               >
-                {legal.check ? "Check" : `Call ${chips.format(legal.call)}`}
+                {legal.check ? "Check" : `Call ${display.format(legal.call)}`}
               </Button>
               {canSize && (smallScreen ? (
                 <Dialog.Root open={sizing} onOpenChange={setSizing}>
@@ -217,8 +219,8 @@ export function Controls({
                       </div>
                       {amounts}
                       <Dialog.Description aria-live="polite">
-                        <span>Add {chips.format(cost)} chips</span>
-                        {you && <span>{chips.format(you.stack - cost)} left</span>}
+                        <span>Add {display.formatWithUnit(cost)}</span>
+                        {you && <span>{display.format(you.stack - cost)} left</span>}
                       </Dialog.Description>
                       {confirmation}
                     </Dialog.Content>
@@ -251,7 +253,8 @@ export function Controls({
   )
 }
 
-function RaiseAmounts({ min, max, value, onChange, pot, blind, busy }: {
+function RaiseAmounts({ display, min, max, value, onChange, pot, blind, busy }: {
+  display: ChipDisplay
   min: number
   max: number
   value: number
@@ -263,18 +266,21 @@ function RaiseAmounts({ min, max, value, onChange, pot, blind, busy }: {
   const quick = pot > min && pot < max ? pot : min * 2
   const midpoint = Math.round((min + max) / 2)
   const presets = [...new Set([min, quick, midpoint, max])].filter((amount) => amount <= max).sort((a, b) => a - b)
+  const readout = display.format(value)
+  const exact = display.showBB ? formatChips(value) : null
   const sliderPct = ((value - min) / (max - min)) * 100
   return <div className="raise-console">
     <div className="raise-slider" style={{ "--slider-pct": `${sliderPct}%` } as CSSProperties}>
       <label className="raise-readout" htmlFor="raise-range-input">
         <span className="raise-caption">Raise to</span>
-        <span className="raise-amount-chip"><strong>{chips.format(value)}</strong></span>
+        <span className="raise-amount-chip"><strong>{readout}</strong>{exact && <small>{exact}</small>}</span>
       </label>
       <div className="raise-track-row">
         <button type="button" className="step-btn-3d" aria-label="Decrease raise" disabled={busy || value <= min}
           onClick={() => onChange(Math.max(min, value - blind))}><Minus size={16} /></button>
         <div className="range-well-3d">
           <input id="raise-range-input" aria-label="Raise to" type="range" min={min} max={max}
+            aria-valuetext={exact ? `${readout} (${exact})` : readout}
             value={value} onChange={(event) => onChange(event.currentTarget.valueAsNumber)} disabled={busy} />
         </div>
         <button type="button" className="step-btn-3d" aria-label="Increase raise" disabled={busy || value >= max}
@@ -284,7 +290,7 @@ function RaiseAmounts({ min, max, value, onChange, pot, blind, busy }: {
     <div className="raise-presets" role="group" aria-label="Quick raise amounts">
       {presets.map((amount) => <button type="button" key={amount} aria-pressed={value === amount}
         className="preset-pill-3d" disabled={busy} onClick={() => onChange(amount)}>
-        {amount === max ? "All in" : `${amount === min ? "Min " : ""}${chips.format(amount)}`}
+        {amount === max ? "All in" : `${amount === min ? "Min " : ""}${display.format(amount)}`}
       </button>)}
     </div>
   </div>

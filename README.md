@@ -18,6 +18,8 @@ Use the palette button in the header or at the table to switch between **Clubhou
 
 Choose **Fixed blinds** or **Tournament** when creating the room. In a tournament, both blinds double after the selected number of completed hands or minutes. With a two-hand interval, hands 1 and 2 use the starting blinds and hand 3 uses double. Timed levels take effect at the next deal, even if several intervals passed. Each new game starts at level 1. Completed tournament games are ranked by a weighted rating combining finish rank, ITM tiers (top 1 for 2–3 players, top 2 for 4–5, top 3 for 6–9), √N table-size scaling, and Bayesian shrinkage toward 1000.
 
+The table shows stacks, bets, the pot and payouts in **big blinds (BB)**. With blinds of 5/10, a 25-chip bet is 2.5 BB. Use the **BB** button next to the sound control to switch to exact chips. Your browser remembers the setting. BB amounts use the current hand’s big blind and round to two decimal places. The raise slider also shows the exact chip total. Action history always uses chips so earlier hands stay accurate when blinds change.
+
 **Player time per turn** gives each player a fresh shot clock on every turn, from 1 to 600 seconds. When a player runs out of time, the game checks if possible and folds otherwise; subsequent turns still receive a fresh clock.
 
 Leave **Player time per turn** blank for **unlimited** player time. Players never time out on their turns, even if they leave, disconnect, or switch tabs, and a missing player can hold the game until the room expires. In a tournament with minute-based blind levels, unlimited player time also pauses the blind clock after 10 seconds without contact from the acting player and resumes it when that player returns.

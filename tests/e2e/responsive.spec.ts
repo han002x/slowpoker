@@ -101,7 +101,7 @@ test("integrated bottom action dock prevents relayout and right panel opens as a
 
     // Host goes all-in -> turns swap: desktop becomes waiting, mobile becomes active (no raise slider, only Fold / Call)
     await host.getByRole("button", { name: "All in", exact: true }).click()
-    await host.getByRole("button", { name: "All in to 40" }).click()
+    await host.getByRole("button", { name: "All in to 4 BB" }).click()
     await expect(guest.getByRole("heading", { name: "Your turn" })).toBeVisible()
 
     const desktopWaiting = await measureStage(host)
@@ -128,7 +128,7 @@ test("integrated bottom action dock prevents relayout and right panel opens as a
     await expect(drawer).toBeHidden()
 
     // Guest calls all-in -> showdown / game complete (host may see "Start another game" integrated in dock)
-    await guest.getByRole("button", { name: "Call 30" }).click()
+    await guest.getByRole("button", { name: "Call 3 BB" }).click()
     await expect(host.getByRole("heading", { name: /Hand complete|Game complete/ })).toBeVisible()
     await expect(guest.getByRole("heading", { name: /Hand complete|Game complete/ })).toBeVisible()
 
