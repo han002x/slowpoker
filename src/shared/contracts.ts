@@ -48,6 +48,7 @@ export interface GameView extends ActionHistory {
   bigBlindSeat: number
   actor: number | null
   deadline: number | null
+  timebank: { remaining: number; active: boolean } | null
   board: Card[]
   pot: number
   smallBlind: number

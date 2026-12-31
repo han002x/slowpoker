@@ -76,6 +76,7 @@ test("private room, concurrent actions, idempotency, deadlines, snapshots, and r
   expect((await request("/rooms", host, { ...settings, smallBlind: 11 })).status).toBe(400)
   const room = await json<RoomView>(await request("/rooms", host, settings), 201)
   expect(room.handTimeSeconds).toBeNull()
+  expect(room.timebank).toBeNull()
   const otherRoom = await json<RoomView>(await request("/rooms", host, { ...settings, name: "Another room" }), 201)
   const listRooms = async (player: string) => json<{ rooms: RoomSummary[] }>(await request("/rooms", player))
   expect((await listRooms(host)).rooms).toEqual([
@@ -203,6 +204,45 @@ test("room hand clocks persist across turns and refill on the next deal", async 
 
   now += showdownMs
   expect(await view()).toMatchObject({ hand: 2, actor: 1, deadline: now + 10_000 })
+})
+
+test("timebank is private to the table and extends the deadline once under concurrent requests", async () => {
+  const [owner, opponent] = await Promise.all([createPlayer(), createPlayer()])
+  for (const timebank of [{ uses: 0 }, { seconds: 601 }, { uses: 1.5 }]) {
+    expect((await request("/rooms", owner, { ...settings, timebank })).status).toBe(400)
+  }
+  expect((await request("/rooms", owner, { ...settings, timebank: {}, handTimeSeconds: 60 })).status).toBe(400)
+  const room = await json<RoomView>(await request("/rooms", owner, { ...settings, timebank: {} }), 201)
+  expect(room.timebank).toEqual({ uses: 3, seconds: 20 })
+  expect(await json<RoomView>(await request("/rooms/join", opponent, { code: room.code })))
+    .toMatchObject({ timebank: room.timebank })
+  const { gameId } = await json<{ gameId: string }>(await request(`/rooms/${room.id}/start`, owner, {}), 201)
+  const path = `/games/${gameId}`
+  const view = async (id: string) => json<GameView>(await request(path, id))
+  const extend = (id: string, version: number) => request(`${path}/timebank`, id, { version })
+  const start = await view(owner)
+  expect(start.timebank).toEqual({ remaining: 3, active: false })
+  expect((await extend(outsider, start.version)).status).toBe(404)
+  expect((await extend(opponent, start.version)).status).toBe(409)
+
+  const responses = await Promise.all([extend(owner, start.version), extend(owner, start.version)])
+  expect(responses.map((response) => response.status).sort()).toEqual([200, 409])
+  const extended = await view(owner)
+  expect(extended).toMatchObject({ deadline: now + turnMs + 20_000, actor: start.actor, actions: [],
+    version: start.version + 1, timebank: { remaining: 2, active: true } })
+  expect(await view(opponent)).toMatchObject({ deadline: extended.deadline, timebank: { remaining: 3, active: true } })
+  expect((await extend(owner, extended.version)).status).toBe(409)
+
+  now += turnMs
+  expect(await view(owner)).toMatchObject({ version: extended.version, actor: start.actor })
+  now += 20_000
+  expect((await extend(owner, extended.version)).status).toBe(409)
+  expect(await view(owner)).toMatchObject({
+    phase: "showdown", timebank: { remaining: 2, active: false },
+    actions: [{ automatic: true, playerId: owner, action: { type: "fold" } }],
+  })
+  now += showdownMs
+  expect(await view(owner)).toMatchObject({ hand: 2, timebank: { remaining: 2, active: false } })
 })
 
 test("rate limits room-code attempts even when the code does not exist", async () => {

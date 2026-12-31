@@ -13,7 +13,7 @@ import { useRoom } from "./useRoom"
 import { useRunout } from "./useRunout"
 
 export default function Room({ roomId, playerId }: { roomId: string; playerId: string }) {
-  const { room, game, error, online, connection, refresh, start, submit } = useRoom(roomId)
+  const { room, game, error, online, connection, refresh, start, submit, extendTurn } = useRoom(roomId)
   const runout = useRunout(game, playerId)
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState("")
@@ -39,7 +39,9 @@ export default function Room({ roomId, playerId }: { roomId: string; playerId: s
   const invitation = `${window.location.origin}/?join=${room.code}`
   const connected = room.members.filter((player) => player.id === playerId || online.includes(player.id)).length
   const interval = room.blindInterval === 1 ? room.blindMode.slice(0, -1) : `${room.blindInterval} ${room.blindMode}`
-  const decisionTimeMs = room.handTimeSeconds == null ? turnMs : room.handTimeSeconds * 1000
+  const timebankSeconds = room.timebank?.seconds ?? 0
+  const decisionTimeMs = room.handTimeSeconds != null ? room.handTimeSeconds * 1000
+    : turnMs + (game?.timebank?.active ? timebankSeconds * 1000 : 0)
   const playing = game && game.phase !== "completed"
   return <main className={`page inner-page room-page${playing ? " room-playing" : ""}`}>
     <div className="room-heading">
@@ -52,6 +54,7 @@ export default function Room({ roomId, playerId }: { roomId: string; playerId: s
             Tournament{game?.blindLevel ? ` · Level ${game.blindLevel}` : ""} · Blinds double every {interval}
           </span>}
           {room.handTimeSeconds != null && <span><Clock3 size={15} /> {room.handTimeSeconds}s per player each hand</span>}
+          {room.timebank && <span><Clock3 size={15} /> Timebank {room.timebank.uses} × {timebankSeconds}s per player</span>}
           {room.idleMode && <span className="positive">Idle mode</span>}
           <span><UsersRound size={15} /> {room.members.length}/{room.capacity} seated</span>
           {playing && connection !== "live" && <span role="status">{connection === "connecting" ? "Connecting…" : "Reconnecting…"}</span>}
@@ -65,7 +68,9 @@ export default function Room({ roomId, playerId }: { roomId: string; playerId: s
     <div className="room-grid">
       <div className="table-column">
         <Table game={game} members={room.members} playerId={playerId} online={online} runout={runout} decisionTimeMs={decisionTimeMs} />
-        {game ? <Controls key={`${game.id}:${game.version}`} game={game} playerId={playerId} busy={busy} runout={runout} decisionTimeMs={decisionTimeMs}
+        {game ? <Controls key={`${game.id}:${game.hand}:${game.actions[0]?.version ?? "deal"}`}
+          game={game} playerId={playerId} busy={busy} runout={runout} decisionTimeMs={decisionTimeMs}
+          timebankSeconds={timebankSeconds} onTimebank={() => void perform(() => extendTurn(game))}
           onAction={(action) => void perform(() => submit(game, action))} />
           : room.game ? <p className="muted" role="status">Loading the current hand…</p> : null}
         {canStart && <section className="surface controls">

@@ -11,6 +11,8 @@ export const playerReferenceSchema = z.string().trim().pipe(z.union([idSchema, p
 export const versionSchema = z.number().int().nonnegative()
 export const roomCodeSchema = z.string().trim().toUpperCase().regex(/^[0-9A-F]{8}$/, "Enter an eight-character room code")
 export const maxHandTimeSeconds = 600
+export const defaultTimebank = { uses: 3, seconds: 20 } as const
+export const maxTimebank = { uses: 99, seconds: 600 } as const
 export const roomSettingsSchema = z.object({
   name: z.string().trim().min(1).max(40),
   capacity: z.number().int().min(2).max(9),
@@ -21,8 +23,14 @@ export const roomSettingsSchema = z.object({
   blindInterval: z.number().int().min(1).max(10_000).default(10),
   idleMode: z.boolean().default(false),
   handTimeSeconds: z.number().int().min(1).max(maxHandTimeSeconds).nullable().default(null),
+  timebank: z.object({
+    uses: z.number().int().min(1).max(maxTimebank.uses).default(defaultTimebank.uses),
+    seconds: z.number().int().min(1).max(maxTimebank.seconds).default(defaultTimebank.seconds),
+  }).nullable().default(null),
 }).refine(({ smallBlind, bigBlind, startingChips }) => smallBlind < bigBlind && bigBlind <= startingChips,
   "Use a small blind below the big blind, and a big blind within the starting stack")
+  .refine(({ handTimeSeconds, timebank }) => handTimeSeconds === null || timebank === null,
+    "Timebank is available with time per turn")
 
 export const joinSchema = z.object({ code: roomCodeSchema })
 export const profileSchema = z.object({
@@ -37,6 +45,7 @@ export const actionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("all_in") }),
 ])
 export const actionRequestSchema = z.object({ id: idSchema, version: versionSchema, action: actionSchema })
+export const timebankRequestSchema = z.object({ version: versionSchema })
 export const historyQuerySchema = z.object({ before: z.coerce.number().int().positive().max(2_147_483_647) })
 
 export type RoomSettings = z.infer<typeof roomSettingsSchema>
