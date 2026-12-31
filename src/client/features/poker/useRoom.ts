@@ -1,15 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import type { PlayerAction } from "../../../game/types"
 import type { GameView, RoomSync, RoomView } from "../../../shared/contracts"
+import type { PlayerStatus } from "../../components/ui"
 import { api, ApiError, formatError } from "../../lib/api"
 
 type Refresh = "game" | "room" | "poll"
+export type Presence = Partial<Record<string, PlayerStatus>>
 const refreshTimeoutMs = 8000
 
 export function useRoom(roomId: string) {
   const [room, setRoom] = useState<RoomView | null>(null)
   const [game, setGame] = useState<GameView | null>(null)
-  const [online, setOnline] = useState<string[]>([])
+  const [presence, setPresence] = useState<Presence>({})
   const [connection, setConnection] = useState<"connecting" | "live" | "reconnecting">("connecting")
   const [error, setError] = useState("")
   const controls = useRef<{ refresh: (kind: Refresh) => Promise<void>; applyGame: (game: GameView) => void }>(null)
@@ -69,7 +71,9 @@ export function useRoom(roomId: string) {
         try {
           let version: number | null = null
           if (task !== "game" || !latestRoom || reconnecting) {
-            const { room: next, online, version: serverVersion } = await requestRefresh<RoomSync>(`/rooms/${roomId}/sync`, "POST")
+            const away = document.hidden ? "?away=1" : ""
+            const { room: next, online, idle, version: serverVersion } =
+              await requestRefresh<RoomSync>(`/rooms/${roomId}/sync${away}`, "POST")
             if (!active) break
             if (latestRoom?.game?.id !== next.game?.id) {
               latestGame = null
@@ -84,8 +88,12 @@ export function useRoom(roomId: string) {
             })
             latestRoom = membersUnchanged ? { ...next, members: previousMembers } : next
             setRoom(latestRoom)
-            setOnline((previous) => previous.length === online.length && previous.every((id, index) => id === online[index])
-              ? previous : online)
+            const statuses: Presence = {}
+            for (const { id } of next.members) {
+              statuses[id] = !online.includes(id) ? "Offline" : idle.includes(id) ? "Idle" : "Active"
+            }
+            setPresence((previous) => membersUnchanged && next.members.every(({ id }) => previous[id] === statuses[id])
+              ? previous : statuses)
             version = serverVersion
           }
           if (latestRoom.game?.id && (task !== "poll" || reconnecting || !latestGame ||
@@ -104,7 +112,7 @@ export function useRoom(roomId: string) {
             reconnecting = true
             pollAllowed = !(error instanceof ApiError && (error.status === 401 || error.status === 404))
             setConnection("reconnecting")
-            setOnline([])
+            setPresence({})
             setError(formatError(error))
           }
         }
@@ -146,7 +154,7 @@ export function useRoom(roomId: string) {
   }, [game, members])
 
   return {
-    room, game: tableGame, error, connection, online,
+    room, game: tableGame, error, connection, presence,
     refresh: () => controls.current?.refresh("room"),
     async start() {
       await api(`/rooms/${roomId}/start`, { method: "POST" })

@@ -16,6 +16,8 @@ export interface RoomSync {
   room: RoomView
   version: number | null
   online: string[]
+  /** Online players without a recent visible table. */
+  idle: string[]
 }
 
 export interface RoomSummary {

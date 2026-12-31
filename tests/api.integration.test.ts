@@ -88,7 +88,7 @@ test("private room, concurrent actions, idempotency, deadlines, snapshots, and r
   const syncPath = `/rooms/${room.id}/sync`
   expect((await request(syncPath, outsider, {})).status).toBe(404)
   const sync = async (player: string) => json<RoomSync>(await request(syncPath, player, {}))
-  expect(await sync(host)).toEqual({ room, online: [host], version: null })
+  expect(await sync(host)).toEqual({ room, online: [host], idle: [], version: null })
   expect((await request(`/rooms/${room.id}/start`, host, {})).status).toBe(409)
   const joined = await json<RoomView>(await request("/rooms/join", guest, { code: room.code.toLowerCase() }))
   expect(joined.members.map((member) => member.id)).toEqual([host, guest])
@@ -162,9 +162,32 @@ test("private room, concurrent actions, idempotency, deadlines, snapshots, and r
   await database.db.execute(sql`update room_members set last_seen_at = now() - interval '1 minute'
     where room_id = ${room.id} and player_id = ${guest}`)
   const updated = await sync(host)
-  expect(updated.online).toEqual([host])
+  expect(updated).toMatchObject({ online: [host], idle: [] })
   expect(updated.version).toBe(reads[0].version)
   expect(JSON.stringify(updated)).not.toMatch(/"cards"|"deck"|"snapshot"/)
+})
+
+test("room presence distinguishes hidden tabs, visible tabs and lost contact", async () => {
+  const [owner, opponent] = await Promise.all([createPlayer(), createPlayer()])
+  const room = await json<RoomView>(await request("/rooms", owner, settings), 201)
+  await json(await request("/rooms/join", opponent, { code: room.code }))
+  const sync = async (player: string, hidden = false) =>
+    json<RoomSync>(await request(`/rooms/${room.id}/sync${hidden ? "?away=1" : ""}`, player, {}))
+
+  expect(await sync(owner)).toMatchObject({ online: [owner], idle: [] })
+  expect(await sync(opponent, true)).toMatchObject({ online: [owner, opponent], idle: [opponent] })
+  // Returning to the table bypasses the background tab's recent write.
+  expect(await sync(opponent)).toMatchObject({ online: [owner, opponent], idle: [] })
+  expect(await sync(opponent, true)).toMatchObject({ idle: [] })
+
+  await database.db.execute(sql`update room_members set last_visible_at = now() - interval '11 seconds',
+    last_seen_at = now() - interval '11 seconds' where room_id = ${room.id} and player_id = ${opponent}`)
+  await sync(opponent, true)
+  expect(await sync(owner)).toMatchObject({ online: [owner, opponent], idle: [opponent] })
+  await database.db.execute(sql`update room_members set last_seen_at = now() - interval '16 seconds'
+    where room_id = ${room.id} and player_id = ${opponent}`)
+  expect(await sync(owner)).toMatchObject({ online: [owner], idle: [] })
+  expect(await sync(opponent)).toMatchObject({ online: [owner, opponent], idle: [] })
 })
 
 test("room hand clocks persist across turns and refill on the next deal", async () => {

@@ -12,7 +12,7 @@ import { useRoom } from "./useRoom"
 import { useRunout } from "./useRunout"
 
 export default function Room({ roomId, playerId }: { roomId: string; playerId: string }) {
-  const { room, game, error, online, connection, refresh, start, submit } = useRoom(roomId)
+  const { room, game, error, presence, connection, refresh, start, submit } = useRoom(roomId)
   const runout = useRunout(game, playerId)
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState("")
@@ -34,7 +34,7 @@ export default function Room({ roomId, playerId }: { roomId: string; playerId: s
   const isHost = room.hostId === playerId
   const canStart = isHost && room.game?.status !== "playing"
   const invitation = `${window.location.origin}/?join=${room.code}`
-  const connected = room.members.filter((player) => player.id === playerId || online.includes(player.id)).length
+  const connected = Object.values(presence).filter((status) => status !== "Offline").length
   const interval = room.blindInterval === 1 ? room.blindMode.slice(0, -1) : `${room.blindInterval} ${room.blindMode}`
   const decisionTimeMs = room.handTimeSeconds == null ? turnMs : room.handTimeSeconds * 1000
   const playing = game && game.phase !== "completed"
@@ -61,7 +61,7 @@ export default function Room({ roomId, playerId }: { roomId: string; playerId: s
     <ErrorText>{actionError || error}</ErrorText>
     <div className="room-grid">
       <div className="table-column">
-        <Table game={game} members={room.members} playerId={playerId} online={online} runout={runout} decisionTimeMs={decisionTimeMs} />
+        <Table game={game} members={room.members} playerId={playerId} presence={presence} runout={runout} decisionTimeMs={decisionTimeMs} />
         {game ? <Controls key={`${game.id}:${game.version}`} game={game} playerId={playerId} busy={busy} runout={runout} decisionTimeMs={decisionTimeMs}
           onAction={(action) => void perform(() => submit(game, action))} />
           : room.game ? <p className="muted" role="status">Loading the current hand…</p> : null}
@@ -106,9 +106,12 @@ export default function Room({ roomId, playerId }: { roomId: string; playerId: s
           </div>
           <ul className="players-list" tabIndex={0} aria-label="Seated players">
             {room.members.map((player) => <li key={player.id}>
-              <Avatar player={player} online={player.id === playerId || online.includes(player.id)} />
+              <Avatar player={player} status={presence[player.id]} />
               <span>{player.name}{player.id === playerId ? " (you)" : ""}</span>
-              {player.id === room.hostId && <small>Host</small>}
+              <small>
+                {player.id === room.hostId && "Host"}
+                {presence[player.id] && <span aria-hidden="true">{player.id === room.hostId && " · "}{presence[player.id]}</span>}
+              </small>
             </li>)}
           </ul>
           <p className="muted seats-open">{room.capacity - room.members.length} open seats · {chips.format(room.startingChips)} starting chips</p>

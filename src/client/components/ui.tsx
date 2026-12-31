@@ -37,13 +37,15 @@ export function Dialog({ open, onOpenChange, title, description, children }: {
   </DialogPrimitive.Root>
 }
 
-export function Avatar({ player, online, className = "" }: {
-  player: Pick<Profile, "name" | "avatar">; online?: boolean; className?: string
+export type PlayerStatus = "Active" | "Idle" | "Offline"
+
+export function Avatar({ player, status, className = "" }: {
+  player: Pick<Profile, "name" | "avatar">; status?: PlayerStatus; className?: string
 }) {
   const initials = [...player.name.trim().split(/\s+/).slice(0, 2).map((word) => [...word][0])].join("").toUpperCase()
-  return <span className={`avatar avatar-${player.avatar} ${className}`} aria-hidden="true">
-    {initials}
-    {online && <span className="avatar-online" />}
+  return <span className={`avatar avatar-${player.avatar} ${className}`}>
+    <span className="avatar-initials" aria-hidden="true">{initials}</span>
+    {status && <span className="avatar-status" data-status={status} role="img" aria-label={status} title={status} />}
   </span>
 }
 
