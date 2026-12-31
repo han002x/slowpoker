@@ -2,16 +2,18 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import type { PlayerAction } from "../../../game/types"
 import type { GameView, RoomMessage, RoomSync, RoomView } from "../../../shared/contracts"
 import { chatHistoryLimit } from "../../../shared/schemas"
+import type { PlayerStatus } from "../../components/ui"
 import { api, ApiError, formatError } from "../../lib/api"
 
 type Refresh = "game" | "room" | "poll"
+export type Presence = Partial<Record<string, PlayerStatus>>
 const refreshTimeoutMs = 8000
 
 export function useRoom(roomId: string) {
   const [room, setRoom] = useState<RoomView | null>(null)
   const [game, setGame] = useState<GameView | null>(null)
   const [messages, setMessages] = useState<RoomMessage[]>([])
-  const [online, setOnline] = useState<string[]>([])
+  const [presence, setPresence] = useState<Presence>({})
   const [connection, setConnection] = useState<"connecting" | "live" | "reconnecting">("connecting")
   const [error, setError] = useState("")
   const controls = useRef<{ refresh: (kind: Refresh) => Promise<void>; applyGame: (game: GameView) => void }>(null)
@@ -57,7 +59,8 @@ export function useRoom(roomId: string) {
     function applyGame(next: GameView) {
       if (!active || next.id !== latestRoom?.game?.id || (latestGame && latestGame.version > next.version)) return
       clearTimeout(timer)
-      if (next.refreshAt !== null && !(latestRoom.idleMode && document.hidden)) {
+      const pausesWhenAway = latestRoom.handTimeSeconds == null && latestRoom.blindMode === "minutes"
+      if (next.refreshAt !== null && !(pausesWhenAway && document.hidden)) {
         timer = setTimeout(() => { void refresh("game") }, Math.max(150, next.refreshAt - next.serverTime + 120))
       }
       if (latestGame?.version === next.version) return
@@ -81,8 +84,11 @@ export function useRoom(roomId: string) {
         try {
           let version: number | null = null
           if (task !== "game" || !latestRoom || reconnecting) {
-            const query = chatCursor ? `?after=${chatCursor}` : ""
-            const { room: next, online, version: serverVersion, messages } =
+            const params = new URLSearchParams()
+            if (document.hidden) params.set("away", "1")
+            if (chatCursor) params.set("after", String(chatCursor))
+            const query = params.size ? `?${params}` : ""
+            const { room: next, online, idle, version: serverVersion, messages } =
               await requestRefresh<RoomSync>(`/rooms/${roomId}/sync${query}`, "POST")
             if (!active) break
             // Only polls advance the cursor. A send can arrive ahead of another player's message.
@@ -103,13 +109,17 @@ export function useRoom(roomId: string) {
             })
             latestRoom = membersUnchanged ? { ...next, members: previousMembers } : next
             setRoom(latestRoom)
-            setOnline((previous) => previous.length === online.length && previous.every((id, index) => id === online[index])
-              ? previous : online)
+            const statuses: Presence = {}
+            for (const { id } of next.members) {
+              statuses[id] = !online.includes(id) ? "Offline" : idle.includes(id) ? "Idle" : "Active"
+            }
+            setPresence((previous) => membersUnchanged && next.members.every(({ id }) => previous[id] === statuses[id])
+              ? previous : statuses)
             version = serverVersion
           }
           if (latestRoom.game?.id && (task !== "poll" || reconnecting || !latestGame ||
             (version !== null && version > latestGame.version))) {
-            const away = latestRoom.idleMode && document.hidden ? "?away=1" : ""
+            const away = latestRoom.handTimeSeconds == null && latestRoom.blindMode === "minutes" && document.hidden ? "?away=1" : ""
             const current = await requestRefresh<GameView>(`/games/${latestRoom.game.id}${away}`)
             applyGame(current)
           }
@@ -123,7 +133,7 @@ export function useRoom(roomId: string) {
             reconnecting = true
             pollAllowed = !(error instanceof ApiError && (error.status === 401 || error.status === 404))
             setConnection("reconnecting")
-            setOnline([])
+            setPresence({})
             setError(formatError(error))
           }
         }
@@ -165,7 +175,7 @@ export function useRoom(roomId: string) {
   }, [game, members])
 
   return {
-    room, game: tableGame, error, connection, online, messages,
+    room, game: tableGame, error, connection, presence, messages,
     async sendMessage(text: string) {
       const message = await api<RoomMessage>(`/rooms/${roomId}/messages`, {
         method: "POST", body: { text }, signal: AbortSignal.timeout(refreshTimeoutMs),

@@ -18,9 +18,13 @@ Use the palette button in the header or at the table to switch between **Clubhou
 
 Choose **Fixed blinds** or **Tournament** when creating the room. In a tournament, both blinds double after the selected number of completed hands or minutes. With a two-hand interval, hands 1 and 2 use the starting blinds and hand 3 uses double. Timed levels take effect at the next deal, even if several intervals passed. Each new game starts at level 1. Completed tournament games are ranked by a weighted rating combining finish rank, ITM tiers (top 1 for 2–3 players, top 2 for 4–5, top 3 for 6–9), √N table-size scaling, and Bayesian shrinkage toward 1000.
 
-**Player time per hand** gives each player their own time budget, from 1 to 600 seconds. Time is spent only on their turns, and the budget refills with each new hand. Leave the field blank to give players 45 seconds on every turn. When a player runs out of time, the game checks if possible and folds otherwise.
+The table shows stacks, bets, the pot and payouts in **big blinds (BB)**. With blinds of 5/10, a 25-chip bet is 2.5 BB. Use the **BB** button next to the sound control to switch to exact chips. Your browser remembers the setting. BB amounts use the current hand’s big blind and round to two decimal places. The raise slider also shows the exact chip total. Action history always uses chips so earlier hands stay accurate when blinds change.
 
-**Idle mode** works with either format. If the acting player leaves, disconnects, or switches tabs, the server pauses their decision and any timed blind level after 10 seconds without contact. The clocks resume from the last confirmed time when the same player returns. A missing player can hold the game until the room expires. Without idle mode, turns expire even while players are away.
+**Player time per turn** gives each player a fresh shot clock on every turn, from 1 to 600 seconds. When a player runs out of time, the game checks if possible and folds otherwise; subsequent turns still receive a fresh clock.
+
+Leave **Player time per turn** blank for **unlimited** player time. Players never time out on their turns, even if they leave, disconnect, or switch tabs, and a missing player can hold the game until the room expires. In a tournament with minute-based blind levels, unlimited player time also pauses the blind clock after 10 seconds without contact from the acting player and resumes it when that player returns.
+
+**Player status** appears at each seat and in the Players list in every room. Green means active. Orange means idle after 10 seconds without a check-in from a visible table. Red means offline after 15 seconds without any check-in. Both active and idle players count as online. Watching a hand without clicking keeps you active.
 
 **Room chat** is available before, during and after a game. Open Chat in the room header or the desktop sidebar during play. On mobile, tap the chat icon to open the bottom drawer. Your turn clock keeps running while you chat. The unread count is local to this browser tab. All seated players, including new arrivals, can see the latest 100 messages. Messages are limited to 240 characters and 30 sends per minute per player, and expire with the room.
 
@@ -52,8 +56,9 @@ To use an existing PostgreSQL server, point `DATABASE_URL` at a new, empty datab
 
 ## Deploy to Vercel
 
-1. Provision an empty PostgreSQL database and run `bun run db:migrate` with its connection string in `DATABASE_URL`.
-2. Import the repository as a Vite project. Set `DATABASE_URL` and a private, randomly generated `CRON_SECRET` in production. Deploy in a region near the database. Use the provider’s TLS connection string. [Vercel configuration](vercel.json)
+1. Provision an empty PostgreSQL database.
+2. Import the repository as a Vite project. Set `DATABASE_URL` (and optionally `DATABASE_URL_UNPOOLED` for direct DDL connections) plus a private, randomly generated `CRON_SECRET` in Production. Deploy in a region near the database and use the provider’s TLS connection string. [Vercel configuration](vercel.json)
+3. Production builds run `bun run build:vercel`, which compiles the app and then applies pending SQL migrations automatically when `VERCEL_ENV=production` (preferring `DATABASE_URL_UNPOOLED`, falling back to `DATABASE_URL`). Preview deployments skip migrations. To run migrations manually, use `bun run db:migrate`.
 
 Hono serves the same-origin API. Guest sessions and presence are stored in PostgreSQL. An open room polls once a second for membership, new messages and the game version, then fetches the player-specific game view when it changes. Presence expires after 15 seconds without contact.
 
@@ -81,4 +86,4 @@ bun run build
 
 The tests apply the application migrations to the disposable database. Playwright starts Vite and the Hono API against that database. To exercise an already-running app instead, run `E2E_BASE_URL=http://localhost:5173 bun run test:e2e`. That run creates player IDs and rooms on the specified deployment.
 
-Hands resume from the database after refresh. Expired turns check when available and otherwise fold. While a room is open, clients request a deadline check when the countdown ends. The next authenticated game request deals the next hand after showdown. In idle mode, only a request from the acting player can confirm that their clock has run down. Once their hand budget reaches zero, their remaining decisions time out as they come up.
+Hands resume from the database after refresh. When a turn clock is set, each decision starts a fresh countdown, expired turns check when available and otherwise fold, and clients request a deadline check when the countdown ends. When player time is left blank (unlimited), turns never expire and timed tournament blind levels pause while the acting player is away. The next authenticated game request deals the next hand after showdown.

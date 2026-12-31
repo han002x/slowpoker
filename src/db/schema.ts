@@ -39,7 +39,6 @@ export const rooms = pgTable("rooms", {
   bigBlind: integer("big_blind").notNull(),
   blindMode: text("blind_mode").$type<RoomSettings["blindMode"]>().notNull().default("fixed"),
   blindInterval: integer("blind_interval").notNull().default(10),
-  idleMode: boolean("idle_mode").notNull().default(false),
   handTimeSeconds: integer("hand_time_seconds"),
   chatVersion: integer("chat_version").notNull().default(0),
   currentGameId: uuid("current_game_id").references((): AnyPgColumn => games.id),
@@ -50,6 +49,7 @@ export const roomMembers = pgTable("room_members", {
   playerId: uuid("player_id").notNull().references(() => profiles.id),
   seat: integer().notNull(),
   lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
+  lastVisibleAt: timestamp("last_visible_at", { withTimezone: true }),
 }, (table) => [primaryKey({ columns: [table.roomId, table.playerId] })])
 
 export const roomMessages = pgTable("room_messages", {

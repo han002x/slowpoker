@@ -1,5 +1,4 @@
 .chat-trigger { position: relative; }
-.room-heading .chat-trigger { margin-left: auto; }
 .chat-trigger[aria-pressed=true] { color: var(--accent); background: var(--selected); }
 .chat-count {
   position: absolute;
@@ -91,13 +90,17 @@
   .room-playing .room-tabs .players-tab { flex: 1.35; }
 }
 @media (max-width: 530px) {
-  .room-page:not(.room-playing) .room-heading { grid-template-columns: minmax(0, 1fr) auto auto; }
-  .room-page:not(.room-playing) .room-rankings { grid-column: 3; }
+  .room-heading-actions .room-drawer-trigger { position: relative; width: 44px; padding: 0; }
+  .room-drawer-trigger .drawer-count {
+    position: absolute;
+    top: -5px;
+    right: -4px;
+    gap: 3px;
+    padding: 1px 4px;
+    font-size: .65rem;
+  }
 }
 @media (max-width: 860px), (max-height: 599px) {
-  .room-playing .room-heading { grid-template-columns: 36px minmax(0, 1fr) 44px 44px 44px; }
-  .room-playing .room-heading .room-rankings { grid-column: 5; }
-  .room-playing .room-heading .room-rankings span { display: none; }
   .room-heading .chat-trigger { width: 44px; min-height: 44px; padding: 0; }
   .room-heading .chat-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .room-heading .chat-count { top: -4px; right: -3px; }

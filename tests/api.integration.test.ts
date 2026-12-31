@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test"
 import { sql } from "drizzle-orm"
 import { createApp } from "../src/server/app"
-import { runoutDurationMs, showdownMs, turnMs } from "../src/game/engine"
+import { runoutDurationMs, showdownMs } from "../src/game/engine"
 import type { PlayerAction } from "../src/game/types"
 import { calculateTournamentRating, gameScoreDelta } from "../src/game/rating"
 import type { ActionHistory, GameView, PlayerStats, Profile, RoomMessage, RoomSummary, RoomSync, RoomView, Standing, TournamentStanding } from "../src/shared/contracts"
@@ -88,7 +88,7 @@ test("private room, concurrent actions, idempotency, deadlines, snapshots, and r
   const syncPath = `/rooms/${room.id}/sync`
   expect((await request(syncPath, outsider, {})).status).toBe(404)
   const sync = async (player: string) => json<RoomSync>(await request(syncPath, player, {}))
-  expect(await sync(host)).toEqual({ room, online: [host], version: null, messages: [] })
+  expect(await sync(host)).toEqual({ room, online: [host], idle: [], version: null, messages: [] })
   expect((await request(`/rooms/${room.id}/start`, host, {})).status).toBe(409)
   const joined = await json<RoomView>(await request("/rooms/join", guest, { code: room.code.toLowerCase() }))
   expect(joined.members.map((member) => member.id)).toEqual([host, guest])
@@ -103,7 +103,8 @@ test("private room, concurrent actions, idempotency, deadlines, snapshots, and r
   const path = `/games/${gameId}`
   const view = async (player: string) => json<GameView>(await request(path, player))
   const [firstHost, firstGuest] = await Promise.all([view(host), view(guest)])
-  expect(firstHost.deadline).toBe(now + turnMs)
+  expect(firstHost.deadline).toBeNull()
+  expect(firstHost.clockPaused).toBe(false)
   expect(firstHost.players[0].cards.length).toBe(2)
   expect(firstHost.players[1].cards).toEqual([])
   expect(firstGuest.players[0].cards).toEqual([])
@@ -130,13 +131,13 @@ test("private room, concurrent actions, idempotency, deadlines, snapshots, and r
   expect(flop.phase).toBe("flop")
   expect(flop.actions).toHaveLength(2)
 
-  now += turnMs
-  const stale = { id: crypto.randomUUID(), version: flop.version, action: { type: "check" } }
-  expect((await submit(guest, stale)).status).toBe(409)
-  const advanced = await view(host)
-  expect(advanced.actions[0]).toMatchObject({ automatic: true, action: { type: "check" } })
+  now += 600_000
+  expect((await view(host)).version).toBe(flop.version)
+  const checked = await json<GameView>(await submit(guest, {
+    id: crypto.randomUUID(), version: flop.version, action: { type: "check" },
+  }))
   const result = await json<GameView>(await submit(host, {
-    id: crypto.randomUUID(), version: advanced.version, action: { type: "fold" },
+    id: crypto.randomUUID(), version: checked.version, action: { type: "fold" },
   }))
   expect(result.phase).toBe("showdown")
   expect(result.players[1].cards).toEqual([])
@@ -162,12 +163,35 @@ test("private room, concurrent actions, idempotency, deadlines, snapshots, and r
   await database.db.execute(sql`update room_members set last_seen_at = now() - interval '1 minute'
     where room_id = ${room.id} and player_id = ${guest}`)
   const updated = await sync(host)
-  expect(updated.online).toEqual([host])
+  expect(updated).toMatchObject({ online: [host], idle: [] })
   expect(updated.version).toBe(reads[0].version)
   expect(JSON.stringify(updated)).not.toMatch(/"cards"|"deck"|"snapshot"/)
 })
 
-test("room hand clocks persist across turns and refill on the next deal", async () => {
+test("room presence distinguishes hidden tabs, visible tabs and lost contact", async () => {
+  const [owner, opponent] = await Promise.all([createPlayer(), createPlayer()])
+  const room = await json<RoomView>(await request("/rooms", owner, settings), 201)
+  await json(await request("/rooms/join", opponent, { code: room.code }))
+  const sync = async (player: string, hidden = false) =>
+    json<RoomSync>(await request(`/rooms/${room.id}/sync${hidden ? "?away=1" : ""}`, player, {}))
+
+  expect(await sync(owner)).toMatchObject({ online: [owner], idle: [] })
+  expect(await sync(opponent, true)).toMatchObject({ online: [owner, opponent], idle: [opponent] })
+  // Returning to the table bypasses the background tab's recent write.
+  expect(await sync(opponent)).toMatchObject({ online: [owner, opponent], idle: [] })
+  expect(await sync(opponent, true)).toMatchObject({ idle: [] })
+
+  await database.db.execute(sql`update room_members set last_visible_at = now() - interval '11 seconds',
+    last_seen_at = now() - interval '11 seconds' where room_id = ${room.id} and player_id = ${opponent}`)
+  await sync(opponent, true)
+  expect(await sync(owner)).toMatchObject({ online: [owner, opponent], idle: [opponent] })
+  await database.db.execute(sql`update room_members set last_seen_at = now() - interval '16 seconds'
+    where room_id = ${room.id} and player_id = ${opponent}`)
+  expect(await sync(owner)).toMatchObject({ online: [owner], idle: [] })
+  expect(await sync(opponent)).toMatchObject({ online: [owner, opponent], idle: [] })
+})
+
+test("room turn clocks reset on every action, including after a timeout check", async () => {
   const [owner, opponent] = await Promise.all([createPlayer(), createPlayer()])
   for (const handTimeSeconds of [0, 1.5, 601]) {
     expect((await request("/rooms", owner, { ...settings, handTimeSeconds })).status).toBe(400)
@@ -189,14 +213,32 @@ test("room hand clocks persist across turns and refill on the next deal", async 
   expect(called.deadline).toBe(now + 10_000)
   now += 3_000
   const flop = await submit(opponent, called.version, { type: "check" })
-  expect(flop).toMatchObject({ phase: "flop", actor: 1, deadline: now + 7_000 })
+  expect(flop).toMatchObject({ phase: "flop", actor: 1, deadline: now + 10_000 })
 
-  now += 7_000
+  now += 10_000
+  expect((await request(`${path}/actions`, opponent, {
+    id: crypto.randomUUID(), version: flop.version, action: { type: "check" },
+  })).status).toBe(409)
   const timedOut = await view()
-  expect(timedOut.deadline).toBe(now + 8_000)
+  expect(timedOut.deadline).toBe(now + 10_000)
   expect(timedOut.actions[0]).toMatchObject({ automatic: true, playerId: opponent, action: { type: "check" } })
-  const raised = await submit(owner, timedOut.version, { type: "raise", amount: 10 })
-  expect(raised.deadline).toBe(now)
+
+  // Opponent receives a fresh 10s turn clock on subsequent actions rather than timing out immediately.
+  const turn = await submit(owner, timedOut.version, { type: "check" })
+  expect(turn).toMatchObject({ phase: "turn", actor: 1, deadline: now + 10_000 })
+  now += 2_000
+  const bet = await submit(opponent, turn.version, { type: "raise", amount: 10 })
+  expect(bet).toMatchObject({ phase: "turn", actor: 0, deadline: now + 10_000 })
+  const river = await submit(owner, bet.version, { type: "call" })
+  expect(river).toMatchObject({ phase: "river", actor: 1, deadline: now + 10_000 })
+
+  now += 10_000
+  const riverTimedOut = await view()
+  expect(riverTimedOut.actions[0]).toMatchObject({ automatic: true, playerId: opponent, action: { type: "check" } })
+  const raised = await submit(owner, riverTimedOut.version, { type: "raise", amount: 10 })
+  expect(raised).toMatchObject({ phase: "river", actor: 1, deadline: now + 10_000 })
+  expect((await view()).phase).toBe("river")
+  now += 10_000
   const result = await view()
   expect(result).toMatchObject({ phase: "showdown", deadline: now + showdownMs })
   expect(result.actions[0]).toMatchObject({ automatic: true, playerId: opponent, action: { type: "fold" } })
@@ -214,56 +256,59 @@ test("rate limits room-code attempts even when the code does not exist", async (
   expect(statuses).toEqual([...Array<number>(12).fill(400), 429])
 })
 
-test("idle decisions persist and only the actor resumes the tournament clock", async () => {
-  const options = { blindMode: "minutes", blindInterval: 1, idleMode: true }
+test("unlimited player time persists and pauses timed tournament blind levels while away", async () => {
+  const options = { blindMode: "minutes", blindInterval: 1 }
   expect((await request("/rooms", host, { ...settings, ...options, blindInterval: 0 })).status).toBe(400)
   expect((await request("/rooms", host, { ...settings, ...options, blindMode: "seconds" })).status).toBe(400)
   const room = await json<RoomView>(await request("/rooms", host, { ...settings, ...options }), 201)
-  expect(await json<RoomView>(await request("/rooms/join", guest, { code: room.code }))).toMatchObject(options)
+  expect(room.handTimeSeconds).toBeNull()
+  expect(await json<RoomView>(await request("/rooms/join", guest, { code: room.code }))).toMatchObject({ ...options, handTimeSeconds: null })
   const { gameId } = await json<{ gameId: string }>(await request(`/rooms/${room.id}/start`, host, {}), 201)
   const path = `/games/${gameId}`
   const view = async (id: string) => json<GameView>(await request(path, id))
 
   now += 120_000
-  expect(await view(guest)).toMatchObject({ deadline: null, actor: 0, pausedMs: turnMs, actions: [] })
+  expect(await view(guest)).toMatchObject({ deadline: null, actor: 0, clockPaused: true, actions: [] })
   const running = await view(host)
-  expect(running.deadline).toBe(now + turnMs)
+  expect(running).toMatchObject({ deadline: null, clockPaused: false })
   now += 5000
   expect((await view(host)).version).toBe(running.version)
   now += 600_000
   const paused = await view(guest)
-  expect(paused).toMatchObject({ pausedMs: turnMs - 5000, deadline: null, actions: [], actor: 0 })
-  expect(await json<GameView>(await request(path + "?away=1", host))).toMatchObject({ version: paused.version, deadline: null })
+  expect(paused).toMatchObject({ clockPaused: true, deadline: null, actions: [], actor: 0 })
+  expect(await json<GameView>(await request(path + "?away=1", host))).toMatchObject({ version: paused.version, deadline: null, clockPaused: true })
   const [one, two] = await Promise.all([view(host), view(host)])
   expect(one.version).toBe(two.version)
-  expect(one.deadline).toBe(now + turnMs - 5000)
+  expect(one).toMatchObject({ deadline: null, clockPaused: false })
   const move = { id: crypto.randomUUID(), version: one.version, action: { type: "fold" } }
   const result = await json<GameView>(await request(path + "/actions", host, move))
   expect(result.actions).toHaveLength(1)
   expect(result.phase).toBe("showdown")
   now += showdownMs
-  expect(await view(host)).toMatchObject({ actor: 1, hand: 2, blindLevel: 1, bigBlind: 10, deadline: null })
+  expect(await view(host)).toMatchObject({ actor: 1, hand: 2, blindLevel: 1, bigBlind: 10, deadline: null, clockPaused: true })
   const guestTurn = await view(guest)
-  for (let elapsed = 5000; elapsed < turnMs; elapsed += 5000) {
+  expect(guestTurn).toMatchObject({ deadline: null, clockPaused: false })
+  for (let elapsed = 5000; elapsed <= 60_000; elapsed += 5000) {
     now += 5000
     expect((await view(guest)).version).toBe(guestTurn.version)
   }
-  now += 5000
-  const timedOut = await view(guest)
-  expect(timedOut.actions[0]).toMatchObject({ automatic: true, playerId: guest, action: { type: "fold" } })
+  const guestFold = await json<GameView>(await request(path + "/actions", guest, {
+    id: crypto.randomUUID(), version: guestTurn.version, action: { type: "fold" },
+  }))
+  expect(guestFold.phase).toBe("showdown")
   now += showdownMs
   expect(await view(host)).toMatchObject({ hand: 3, blindLevel: 2, smallBlind: 10, bigBlind: 20 })
 })
 
 test("action history pages across hands without exposing private state", async () => {
-  const room = await json<RoomView>(await request("/rooms", host, settings), 201)
+  const room = await json<RoomView>(await request("/rooms", host, { ...settings, handTimeSeconds: 45 }), 201)
   await json<RoomView>(await request("/rooms/join", guest, { code: room.code }))
   const { gameId } = await json<{ gameId: string }>(await request(`/rooms/${room.id}/start`, host, {}), 201)
   const path = `/games/${gameId}`
   const view = async () => json<GameView>(await request(path, host))
   let game = await view()
   for (let i = 0; i < 31; i++) {
-    now += turnMs
+    now += 45_000
     game = await view()
     now += showdownMs
     game = await view()
@@ -529,6 +574,32 @@ test("tournament leaderboards score completed tournament games, ignore fixed roo
   expect(archivedWinner!.gamesPlayed).toBe(1)
   expect(archivedWinner!.wins).toBe(1)
   expect(archivedWinner!.rating).toBeCloseTo(roomBoard.standings[0].rating, 6)
+})
+
+test("profile accepts all preset and monogram avatars and rejects unknown ids", async () => {
+  const playerId = await createPlayer()
+  const patchProfile = (payload: unknown) =>
+    app.request("/api/profile", {
+      method: "PATCH",
+      headers: { Cookie: cookies.get(playerId) ?? "", "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    })
+
+  for (const avatar of ["nik-airball", "lee-kuan-yew", "k-j-u", "slowpoke", "gold"] as const) {
+    const updated = await json<Profile>(await patchProfile({ name: "AvatarTester", avatar }))
+    expect(updated.avatar).toBe(avatar)
+    const fetched = await json<Profile>(await request("/profile", playerId))
+    expect(fetched.avatar).toBe(avatar)
+  }
+
+  for (const removedOrInvalid of ["not-a-real-avatar", "narendra-modi", "brad-owen"]) {
+    expect((await patchProfile({ name: "AvatarTester", avatar: removedOrInvalid })).status).toBe(400)
+  }
+
+  const room = await json<RoomView>(await request("/rooms", playerId, { ...settings, name: "Avatar room" }), 201)
+  await json<Profile>(await patchProfile({ name: "AvatarTester", avatar: "gengar" }))
+  const synced = await json<RoomSync>(await request(`/rooms/${room.id}/sync`, playerId, {}))
+  expect(synced.room.members[0].avatar).toBe("gengar")
 })
 
 test("room chat is private, ordered across concurrent sends, bounded and independent of play", async () => {

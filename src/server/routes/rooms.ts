@@ -25,23 +25,26 @@ async function roomSnapshot(db: Database, roomId: string, playerId: string): Pro
     version: gameStates.version,
     member: { id: profiles.id, name: profiles.name, avatar: profiles.avatar, seat: roomMembers.seat },
     online: sql<boolean | null>`${roomMembers.lastSeenAt} >= statement_timestamp() - interval '15 seconds'`,
+    active: sql<boolean | null>`${roomMembers.lastVisibleAt} > statement_timestamp() - interval '10 seconds'`,
   }).from(rooms).leftJoin(games, eq(rooms.currentGameId, games.id))
     .leftJoin(gameStates, eq(gameStates.gameId, games.id))
     .innerJoin(roomMembers, eq(rooms.id, roomMembers.roomId))
     .innerJoin(profiles, eq(profiles.id, roomMembers.playerId))
     .where(and(eq(rooms.id, roomId), exists(membership))).orderBy(asc(roomMembers.seat))
   if (!rows.length) fail(404, "Room not found")
+  const online = rows.filter((row) => row.online)
   const {
-    id, code, hostId, name, startingChips, smallBlind, bigBlind, capacity, blindMode, blindInterval, idleMode, handTimeSeconds,
+    id, code, hostId, name, startingChips, smallBlind, bigBlind, capacity, blindMode, blindInterval, handTimeSeconds,
   } = rows[0].room
   return {
     room: {
-      id, code, hostId, name, startingChips, smallBlind, bigBlind, capacity, blindMode, blindInterval, idleMode, handTimeSeconds,
+      id, code, hostId, name, startingChips, smallBlind, bigBlind, capacity, blindMode, blindInterval, handTimeSeconds,
       members: rows.map((row) => row.member), game: rows[0].game,
     },
     version: rows[0].version,
     chatVersion: rows[0].room.chatVersion,
-    online: rows.filter((row) => row.online).map((row) => row.member.id),
+    online: online.map((row) => row.member.id),
+    idle: online.filter((row) => !row.active).map((row) => row.member.id),
   }
 }
 
@@ -107,10 +110,16 @@ export function roomRoutes({ db, now = Date.now }: Dependencies) {
     const roomId = validate(idSchema, context.req.param("id"))
     const playerId = context.get("playerId")
     const after = validate(chatCursorSchema, context.req.query("after"))
-    await db.update(roomMembers).set({ lastSeenAt: sql`statement_timestamp()` }).where(and(
+    // A background tab keeps the player online without overriding a visible tab.
+    const away = context.req.query("away") === "1"
+    const lastContact = away ? roomMembers.lastSeenAt : roomMembers.lastVisibleAt
+    await db.update(roomMembers).set({
+      lastSeenAt: sql`statement_timestamp()`,
+      lastVisibleAt: away ? undefined : sql`statement_timestamp()`,
+    }).where(and(
       eq(roomMembers.roomId, roomId),
       eq(roomMembers.playerId, playerId),
-      or(isNull(roomMembers.lastSeenAt), lt(roomMembers.lastSeenAt, sql`statement_timestamp() - interval '5 seconds'`)),
+      or(isNull(lastContact), lt(lastContact, sql`statement_timestamp() - interval '5 seconds'`)),
     ))
     const { chatVersion, ...snapshot } = await roomSnapshot(db, roomId, playerId)
     const messages = after >= chatVersion ? [] : await db.select(messageFields).from(roomMessages)

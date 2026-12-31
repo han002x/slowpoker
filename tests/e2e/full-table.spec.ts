@@ -28,6 +28,7 @@ test("eight guests join, play an all-in hand, and see their results", async ({ b
     await dialog.getByLabel("Seats").selectOption("8")
     await dialog.getByLabel("Starting chips").fill("20")
     await dialog.getByRole("button", { name: "Create room" }).click()
+    await host.getByRole("button", { name: "Room details" }).click()
     const invitation = await host.getByLabel("Invitation address").inputValue()
     await Promise.all(guests.map(async ({ page }) => {
       await page.goto(invitation)
@@ -35,6 +36,7 @@ test("eight guests join, play an all-in hand, and see their results", async ({ b
       await expect(page.getByRole("heading", { name: "Eight-seat QA" })).toBeVisible()
     }))
     await expect(host.getByText("8 online", { exact: true })).toBeVisible()
+    await host.getByRole("button", { name: "Close room details" }).click()
     const start = host.waitForResponse((response) => response.url().endsWith("/start") && response.ok())
     await host.getByRole("button", { name: "Start game", exact: true }).click()
     const { gameId } = await (await start).json()
@@ -54,6 +56,10 @@ test("eight guests join, play an all-in hand, and see their results", async ({ b
           && Math.min(left.bottom, right.bottom) - Math.max(left.top, right.top) > 2
         return {
           width: innerWidth,
+          coveredStatuses: Array.from(felt.querySelectorAll(".avatar-status")).filter((dot) => {
+            const marker = dot.closest(".seat-badge")!.querySelector(".dealer-button, .blind-token")
+            return marker && overlaps(dot.getBoundingClientRect(), marker.getBoundingClientRect())
+          }).length,
           collisions: Array.from(felt.querySelectorAll(".seat-badge, .hole-cards")).filter((element) =>
             overlaps(element.getBoundingClientRect(), board)).map((element) => element.parentElement!.textContent),
           clipped: Array.from(felt.querySelectorAll(".seat-badge, .hole-cards")).filter((element) => {
@@ -64,7 +70,7 @@ test("eight guests join, play an all-in hand, and see their results", async ({ b
         }
       })
       expect(layout, `Poker table at ${layout.width}px`).toMatchObject({
-        collisions: [], clipped: [], overflow: false,
+        collisions: [], clipped: [], coveredStatuses: 0, overflow: false,
       })
     }
 
@@ -76,9 +82,11 @@ test("eight guests join, play an all-in hand, and see their results", async ({ b
     await expect(profilePage.getByRole("heading", { name: renamed })).toBeVisible()
     await profilePage.close()
     const observer = guests[0].page
+    await observer.getByRole("button", { name: "Room details" }).click()
     await observer.getByRole("button", { name: "Players (8)" }).click()
     await expect(observer.getByRole("list", { name: "Seated players" }).getByText(renamed)).toBeVisible()
     await observer.getByRole("button", { name: "History", exact: true }).click()
+    await observer.getByRole("button", { name: "Close room details" }).click()
     await expect(observer.getByTestId("opponent-seat").getByText(renamed)).toBeVisible({ timeout: 3000 })
 
     let game = await (await host.request.get(gameUrl)).json() as GameView
@@ -97,10 +105,12 @@ test("eight guests join, play an all-in hand, and see their results", async ({ b
     expect(game.result?.awards.reduce((sum, award) => sum + award.chips, 0)).toBe(160)
     expect(game.players.reduce((sum, player) => sum + player.stack, 0)).toBe(160)
     const resultHeading = game.phase === "completed" ? "Game complete" : "Hand complete"
-    await Promise.all(players.map(async ({ page }) => {
+    await Promise.all(players.map(async ({ page }, index) => {
       await expect(page.getByRole("heading", { name: resultHeading })).toBeVisible()
       await expect(page.locator(".community .card-revealed")).toHaveCount(5)
+      if (index < 2) await page.getByRole("button", { name: "Room details" }).click()
       await expect(page.getByRole("region", { name: "Action history" }).getByRole("listitem")).toHaveCount(8)
+      if (index < 2) await page.getByRole("button", { name: "Close room details" }).click()
     }))
 
     await host.getByRole("button", { name: "Room leaderboard" }).click()
@@ -127,6 +137,8 @@ test("a stalled room poll times out and recovers automatically", async ({ page }
   // Leaving this request pending simulates a connection that neither responds nor fails.
   await page.route("**/api/rooms/*/sync", () => {}, { times: 1 })
   await expect(page.getByText("Reconnecting…", { exact: true })).toBeVisible()
+  await expect(page.getByTestId("your-seat").locator(".avatar-status")).toHaveCount(0)
   await expect(page.getByText("1 online", { exact: true })).toBeVisible()
+  await expect(page.getByTestId("your-seat").getByRole("img", { name: "Active" })).toBeVisible()
   await expect(page.getByRole("alert")).toHaveCount(0)
 })

@@ -24,6 +24,8 @@ export interface RoomSync {
   room: RoomView
   version: number | null
   online: string[]
+  /** Online players without a recent visible table. */
+  idle: string[]
 }
 
 export interface RoomSummary {
@@ -63,7 +65,7 @@ export interface GameView extends ActionHistory {
   result: Omit<HandResult, "players"> | null
   runout: RunoutInfo | null
   blindLevel: number | null
-  pausedMs: number | null
+  clockPaused: boolean
   refreshAt: number | null
 }
 

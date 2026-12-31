@@ -1,11 +1,10 @@
 import { commit, legalActions, needsAction } from "./betting"
-import { blindsForDeal, syncTurn, turnMs } from "./clocks"
+import { blindsForDeal, syncTurn } from "./clocks"
 import { shuffledDeck } from "./deck"
 import type { RandomIndex } from "./deck"
 import { clockwise, settlePots } from "./pots"
 import type { GameEvent, GameState, HandPlayer, PlayerAction, Seat, Street, TableRules } from "./types"
 
-export { turnMs }
 export const showdownMs = 7_000
 export class InvalidAction extends Error {}
 
@@ -57,10 +56,9 @@ function advance(state: GameState, after: number, now: number) {
   while (state.phase !== "showdown" && state.phase !== "completed") {
     const next = clockwise(state.players, after).find((player) => needsAction(state, player))
     if (next) {
-      const remainingMs = next.handTimeLeftMs ?? turnMs
       state.actor = next.seat
-      state.deadline = state.idle && remainingMs > 0 ? null : now + remainingMs
-      if (state.idle) state.idle = { seenAt: now, remainingMs }
+      state.deadline = state.handTimeSeconds === undefined ? null : now + state.handTimeSeconds * 1000
+      if (state.idle) state.idle = { seenAt: now, paused: true }
       return
     }
     if (state.phase === "river") {
@@ -95,7 +93,6 @@ export function deal(
   const handTimeSeconds = rules.handTimeSeconds ?? undefined
   const players: HandPlayer[] = seats.map(({ id, seat, stack }) => ({
     id, seat, stack, cards: [], folded: stack === 0, committed: 0, streetChips: 0, actedAt: null,
-    handTimeLeftMs: handTimeSeconds === undefined ? undefined : handTimeSeconds * 1000,
   }))
   const active = players.filter((player) => player.stack > 0)
   if (active.length < 2 || seats.length > 9 || new Set(seats.map((player) => player.id)).size !== seats.length
@@ -121,7 +118,9 @@ export function deal(
   commit(big, blinds.bigBlind)
   const state: GameState = {
     handTimeSeconds,
-    idle: previous?.idle || rules.idleMode ? { seenAt: now, remainingMs: turnMs } : undefined,
+    idle: handTimeSeconds === undefined && blinds.tournament?.unit === "minutes"
+      ? { seenAt: now, paused: true }
+      : undefined,
     ...blinds, players, dealer: dealer.seat, smallBlindSeat: small.seat, bigBlindSeat: big.seat,
     phase: "preflop", hand: (previous?.hand ?? 0) + 1, board: [], deck,
     bet: blinds.bigBlind, minRaise: blinds.bigBlind, actor: null, deadline: null, result: null,
@@ -150,9 +149,6 @@ function applyAction(
     commit(player, action.amount - player.streetChips)
   } else if (action.type === "all_in" && legal.allIn) commit(player, player.stack)
   else throw new InvalidAction("Action is not available")
-  if (player.handTimeLeftMs !== undefined && state.deadline !== null) {
-    player.handTimeLeftMs = Math.min(player.handTimeLeftMs, Math.max(0, state.deadline - now))
-  }
   const increase = player.streetChips - state.bet
   if (increase > 0) {
     if (increase >= state.minRaise) state.minRaise = increase
@@ -176,6 +172,5 @@ export function tick(original: GameState, now: number, random: RandomIndex, view
     return { state: syncTurn(next, now, viewerId), event: null }
   }
   const player = state.players.find((candidate) => candidate.seat === state.actor)!
-  if (state.idle && state.idle.remainingMs > 0 && player.id !== viewerId) return { state, event: null }
   return applyAction(state, player.id, { type: legalActions(state, player.id)?.check ? "check" : "fold" }, now, true)
 }

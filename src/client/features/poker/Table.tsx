@@ -1,6 +1,6 @@
 import { Volume2, VolumeX } from "lucide-react"
 import { memo } from "react"
-import type { CSSProperties } from "react"
+import type { CSSProperties, ReactNode } from "react"
 import type { PlayerAction } from "../../../game/types"
 import type { GameView, Member } from "../../../shared/contracts"
 import { PlayingCard } from "../../components/cards"
@@ -9,6 +9,8 @@ import { BlindToken, ChipStack, DealerPuck } from "../../components/chips"
 import { Avatar } from "../../components/ui"
 import { chips } from "../../lib/api"
 import { useSoundEnabled } from "../../lib/sound"
+import type { ChipDisplay } from "./useChipDisplay"
+import type { Presence } from "./useRoom"
 import type { RunoutPresentation } from "./useRunout"
 
 const positions: Record<number, [number, number][]> = {
@@ -113,18 +115,22 @@ function wasDealtByRunout(index: number, game: GameView): boolean {
 
 export const Table = memo(function Table({
   game,
+  display,
   members,
   playerId,
-  online,
+  presence,
   runout,
   decisionTimeMs,
+  footer,
 }: {
+  display: ChipDisplay
   game: GameView | null
   members: Member[]
   playerId: string
-  online: string[]
+  presence: Presence
   runout: RunoutPresentation
-  decisionTimeMs: number
+  decisionTimeMs: number | null
+  footer?: ReactNode
 }) {
   const [soundEnabled, toggleSound] = useSoundEnabled()
   const seats = game?.players ?? members
@@ -189,6 +195,14 @@ export const Table = memo(function Table({
             <span className="stage-hand">Hand {game.hand}</span>
             <button
               type="button"
+              className="stage-unit-toggle"
+              aria-label="Show amounts in big blinds"
+              aria-pressed={display.showBB}
+              title={display.showBB ? "Show exact chips" : "Show amounts in big blinds"}
+              onClick={display.toggle}
+            >BB</button>
+            <button
+              type="button"
               className="stage-sound-toggle"
               aria-label={soundEnabled ? "Mute table sound" : "Unmute table sound"}
               aria-pressed={!soundEnabled}
@@ -231,7 +245,7 @@ export const Table = memo(function Table({
                 />
                 <span className="pot-label">Pot</span>
                 <strong key={`pot-val-${game.pot}`} className="pot-value">
-                  {chips.format(game.pot)}
+                  {display.format(game.pot)}
                 </strong>
               </div>
               <div className="community" aria-label="Community cards">
@@ -357,7 +371,7 @@ export const Table = memo(function Table({
               ) : null}
 
               <div className="seat-badge">
-                {active && game?.deadline !== null && game?.deadline !== undefined && (
+                {active && game?.deadline !== null && game?.deadline !== undefined && decisionTimeMs !== null && (
                   <SeatTimerRing
                     key={`${game.version}:${game.deadline}`}
                     deadline={game.deadline}
@@ -365,17 +379,17 @@ export const Table = memo(function Table({
                     durationMs={decisionTimeMs}
                   />
                 )}
-                <Avatar player={player} online={isYou || online.includes(player.id)} />
+                <Avatar player={player} status={presence[player.id]} />
                 <div className="seat-copy">
                   <strong title={player.name}>
                     {guestCode ? <><span className="guest-prefix">Guest </span>{guestCode}</> : label}
                   </strong>
-                  {displayStack !== undefined && <span className="seat-stack">{chips.format(displayStack)}</span>}
+                  {displayStack !== undefined && <span className="seat-stack">{display.format(displayStack)}</span>}
                   {current && current.streetChips > 0 && (
                     <span className="seat-bet" title="Street contribution" key={`${game?.phase}-${current.streetChips}`}>
                       <ChipStack amount={current.streetChips} size="sm" maxChips={4} />
                       <span className="sr-only">Street contribution</span>
-                      <span>{chips.format(current.streetChips)}</span>
+                      <span>{display.format(current.streetChips)}</span>
                     </span>
                   )}
                 </div>
@@ -407,6 +421,7 @@ export const Table = memo(function Table({
           )
         })}
       </div>
+      {footer}
     </section>
   )
 })
