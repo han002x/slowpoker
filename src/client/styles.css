@@ -1809,6 +1809,9 @@ td small { display: block; color: var(--muted); font-size: .72rem; }
 
 .stage-dock.controls-result { border-top-color: var(--gold); }
 .stage-dock.controls-runout { border-top-color: var(--accent); }
+.stage-dock.controls-preturn-armed {
+  border-top-color: color-mix(in srgb, var(--accent) 56%, var(--border));
+}
 
 .controls-3d { position: relative; }
 
@@ -2303,6 +2306,106 @@ td small { display: block; color: var(--muted); font-size: .72rem; }
   transform: translateY(2.5px);
 }
 
+/* Pre-turn toggles & undo */
+.preturn-undo-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 26px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--outline);
+  background: var(--bg);
+  color: var(--ink);
+  font: 750 .74rem/1 Manrope, sans-serif;
+  white-space: nowrap;
+  transition: background-color .14s ease, border-color .14s ease, color .14s ease;
+}
+.preturn-undo-btn::after {
+  content: "";
+  position: absolute;
+  inset: -9px -4px;
+}
+.preturn-undo-btn svg { color: var(--muted); }
+.preturn-undo-btn:hover:not(:disabled) {
+  background: var(--selected);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.preturn-undo-btn:hover:not(:disabled) svg { color: var(--accent); }
+
+.preturn-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.preturn-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-width: 0;
+  min-height: 46px;
+  padding: 8px 12px;
+  border-radius: var(--control-radius);
+  background: color-mix(in srgb, var(--bg) 68%, var(--panel));
+  border: 1px dashed var(--outline);
+  color: var(--ink);
+  font: 800 .86rem/1.2 Manrope, sans-serif;
+  letter-spacing: -.01em;
+  font-variant-numeric: tabular-nums;
+  transition: transform .12s ease, border-color .15s ease, background-color .15s ease, color .15s ease;
+}
+.preturn-btn:hover:not(:disabled, [aria-pressed="true"]) {
+  border-color: var(--muted);
+  background: color-mix(in srgb, var(--selected) 45%, var(--bg));
+}
+.preturn-btn:active:not(:disabled) {
+  transform: translateY(1.5px);
+}
+.preturn-btn[aria-pressed="true"] {
+  border-style: solid;
+  border-color: var(--accent);
+  background: var(--selected);
+  color: var(--accent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 34%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+.preturn-btn:disabled {
+  opacity: .48;
+  border-style: solid;
+  border-color: var(--border);
+  background: var(--bg);
+  color: var(--muted);
+}
+
+.preturn-dot {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  border: 1.6px solid var(--muted);
+  background: var(--bg);
+  display: grid;
+  place-items: center;
+  font-size: .66rem;
+  font-weight: 900;
+  line-height: 1;
+}
+.preturn-btn[aria-pressed="true"] .preturn-dot {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+
+.preturn-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* Showdown / Result Plaques */
 .result-list {
   flex: 1;
@@ -2492,6 +2595,7 @@ td small { display: block; color: var(--muted); font-size: .72rem; }
   .stage-dock .range-well-3d { height: 28px; }
   .stage-dock .preset-pill-3d { min-height: 28px; padding-inline: 5px; }
   .stage-dock .btn-3d { min-height: clamp(38px, 5.8dvh, 44px); padding-block: 6px; }
+  .stage-dock .preturn-grid-compact .preturn-btn { min-height: clamp(38px, 5.8dvh, 42px); padding-block: 6px; }
   .raise-slider:only-child { grid-column: 1 / -1; }
   .raise-presets { flex-wrap: nowrap; }
   .result-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -2857,6 +2961,11 @@ td small { display: block; color: var(--muted); font-size: .72rem; }
     gap: 6px;
   }
   .controls-active .btn-3d { min-height: 48px; }
+  .preturn-grid { gap: 6px; grid-template-columns: 1.1fr 1fr 1.1fr; }
+  .preturn-grid:has(> :last-child[aria-pressed="true"]) { grid-template-columns: 1.15fr .95fr 1.3fr; }
+  .preturn-btn { min-height: 48px; padding: 6px 3px; gap: 4px; font-size: clamp(.71rem, 3.3vw, .8rem); }
+  .preturn-dot { width: 15px; height: 15px; font-size: .58rem; }
+  .preturn-undo-btn { font-size: .7rem; padding: 3px 8px; min-height: 26px; }
   .controls-active .action-buttons:has(:nth-child(3)) { grid-template-columns: .85fr 1.3fr 1.1fr; }
   .controls-active .countdown-meter { display: none; }
   .room-tabs .button { padding-inline: 8px; }
@@ -2888,6 +2997,14 @@ td small { display: block; color: var(--muted); font-size: .72rem; }
   .room-playing .controls-heading { gap: 5px; }
   .room-playing .stack-readout { font-size: .75rem; }
   .room-playing .controls-title-row h2 { font-size: 1rem; }
+}
+
+@media (max-width: 370px) {
+  .stage-dock:has(.preturn-grid) { padding-inline: 6px; }
+  .preturn-grid { gap: 4px; }
+  .preturn-btn { gap: 3px; padding-inline: 2px; }
+  .preturn-dot { width: 13px; height: 13px; }
+  .controls-preturn-armed .countdown-meter { display: none; }
 }
 
 /* Nine seats share the top rail four ways. Keep side bets clear of the next pair of cards. */

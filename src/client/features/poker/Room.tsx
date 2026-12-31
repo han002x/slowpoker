@@ -23,7 +23,7 @@ function subscribeMobile(callback: () => void) {
 }
 
 export default function Room({ roomId, playerId }: { roomId: string; playerId: string }) {
-  const { room, game, error, presence, connection, refresh, start, submit, messages, sendMessage } = useRoom(roomId)
+  const { room, game, error, presence, connection, refresh, start, submit, setPreTurn, messages, sendMessage } = useRoom(roomId)
   const display = useChipDisplay(game?.bigBlind)
   const runout = useRunout(game, playerId)
   const [busy, setBusy] = useState(false)
@@ -74,10 +74,15 @@ export default function Room({ roomId, playerId }: { roomId: string; playerId: s
     setPanel(!inlineChat && panel === next ? null : next)
   }
 
+  // Keep keyboard focus and a raise draft through intervening calls or folds.
+  // A raise ahead, street change or live turn must dismiss the old sheet.
+  const controlKey = game?.preTurnOptions
+    ? `${game.id}:${game.hand}:${game.phase}:${Boolean(game.preTurnOptions.raise)}`
+    : `${game?.id}:${game?.version}`
   const stageDock = game ? (
     <Controls
       display={display}
-      key={`${game.id}:${game.version}`}
+      key={controlKey}
       game={game}
       playerId={playerId}
       busy={busy}
@@ -87,6 +92,10 @@ export default function Room({ roomId, playerId }: { roomId: string; playerId: s
       canStartDisabled={busy || room.members.length < 2}
       onStart={() => void perform(start)}
       onAction={(action) => void perform(() => submit(game, action))}
+      onPreTurn={(action) => {
+        setActionError("")
+        void setPreTurn(game, action).catch((error) => setActionError(formatError(error)))
+      }}
     />
   ) : room.game ? (
     <section className="stage-dock controls controls-3d controls-idle" aria-label="Turn controls">

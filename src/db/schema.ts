@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm"
 import { bigint, boolean, doublePrecision, foreignKey, integer, jsonb, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core"
 import type { AnyPgColumn } from "drizzle-orm/pg-core"
-import type { GameState, PlayerAction, Street } from "../game/types"
+import type { GameState, PlayerAction, PreTurnAction, Street } from "../game/types"
 import type { ProfileInput, RoomSettings } from "../shared/schemas"
 
 export const profiles = pgTable("profiles", {
@@ -81,6 +81,14 @@ export const gameStates = pgTable("game_states", {
   version: integer().notNull(),
   snapshot: jsonb().$type<GameState>().notNull(),
 })
+
+export const gamePreTurns = pgTable("game_pre_turns", {
+  gameId: uuid("game_id").notNull().references(() => games.id, { onDelete: "cascade" }),
+  playerId: uuid("player_id").notNull().references(() => profiles.id, { onDelete: "cascade" }),
+  hand: integer().notNull(),
+  phase: text().$type<Street>().notNull(),
+  action: jsonb().$type<PreTurnAction>().notNull(),
+}, (table) => [primaryKey({ columns: [table.gameId, table.playerId] })])
 
 export const gameActions = pgTable("game_actions", {
   gameId: uuid("game_id").notNull(),
