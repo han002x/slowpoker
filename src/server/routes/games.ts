@@ -5,11 +5,11 @@ import { gameActions, gamePlacements, gamePreTurns, gameResults, gameStates, gam
 import { legalActions, preTurnOptions, resolvePreTurnAction, validPreTurn } from "../../game/betting"
 import { isClockPaused, nextClockCheck } from "../../game/clocks"
 import { secureIndex } from "../../game/deck"
-import { act, InvalidAction, tick } from "../../game/engine"
+import { act, InvalidAction, tick, useTimebank } from "../../game/engine"
 import { resolveGamePlacements } from "../../game/rating"
 import type { GameEvent, GameState } from "../../game/types"
 import type { ActionHistory, GameView } from "../../shared/contracts"
-import { actionRequestSchema, historyQuerySchema, idSchema, preTurnRequestSchema } from "../../shared/schemas"
+import { actionRequestSchema, historyQuerySchema, idSchema, preTurnRequestSchema, timebankRequestSchema } from "../../shared/schemas"
 import { body, fail, validate } from "../http"
 import type { ApiEnvironment, Dependencies } from "../http"
 import { limit } from "../middleware/auth"
@@ -138,6 +138,10 @@ async function view(db: Database, roomId: string, row: Snapshot, id: string, now
   return {
     blindLevel: state.tournament?.level ?? null,
     clockPaused: isClockPaused(state),
+    timebank: state.timebank ? {
+      remaining: state.players.find((player) => player.id === id)?.timebankLeft ?? 0,
+      active: state.timebankActive ?? false,
+    } : null,
     refreshAt: nextClockCheck(state, id),
     id: gameId, version, serverTime: now, phase, board, hand, deadline, actor, dealer, smallBlind,
     bigBlind, smallBlindSeat, bigBlindSeat, ...recent, legal, preTurn, preTurnOptions: options,
@@ -230,6 +234,28 @@ export function gameRoutes({ db, now = Date.now }: Dependencies) {
       }
       const saved = await saveTransition(tx, current, next.state, next.event, input.id)
       return { row: await resolveQueuedPreTurns(tx, saved, time) }
+    })
+    if (!outcome.row) fail(409, outcome.conflict ?? "The game changed")
+    return context.json(await view(db, roomId, outcome.row, id, now()))
+  })
+
+  route.post("/:id/timebank", limit(db, "action", 90), async (context) => {
+    const gameId = validate(idSchema, context.req.param("id"))
+    const { version } = await body(context, timebankRequestSchema)
+    const id = context.get("playerId")
+    const { roomId } = await authorizedGame(db, gameId, id)
+    const outcome = await db.transaction(async (tx) => {
+      const locked = await loadLocked(tx, gameId)
+      const time = now()
+      const current = await resolveDeadline(tx, locked, time, id)
+      if (version !== current.version) return { conflict: "The game changed. Review the current table." }
+      try {
+        const state = useTimebank(current.snapshot, id, time)
+        return { row: await saveTransition(tx, current, state, null) }
+      } catch (error) {
+        if (error instanceof InvalidAction) return { conflict: error.message }
+        throw error
+      }
     })
     if (!outcome.row) fail(409, outcome.conflict ?? "The game changed")
     return context.json(await view(db, roomId, outcome.row, id, now()))

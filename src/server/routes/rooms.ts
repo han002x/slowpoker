@@ -13,7 +13,7 @@ import { members, withRoomActivity } from "../membership"
 import { saveInitialState } from "./games"
 
 const messageFields = {
-  version: roomMessages.version, playerId: roomMessages.playerId, text: roomMessages.text, sentAt: roomMessages.sentAt,
+  version: roomMessages.version, playerId: roomMessages.playerId, content: roomMessages.content, sentAt: roomMessages.sentAt,
 }
 
 async function roomSnapshot(db: Database, roomId: string, playerId: string): Promise<Omit<RoomSync, "messages"> & { chatVersion: number }> {
@@ -35,14 +35,16 @@ async function roomSnapshot(db: Database, roomId: string, playerId: string): Pro
   const online = rows.filter((row) => row.online)
   const {
     id, code, hostId, name, startingChips, smallBlind, bigBlind, capacity, blindMode, blindInterval, handTimeSeconds,
+    timebank, chatVersion,
   } = rows[0].room
   return {
     room: {
       id, code, hostId, name, startingChips, smallBlind, bigBlind, capacity, blindMode, blindInterval, handTimeSeconds,
+      timebank, chatVersion,
       members: rows.map((row) => row.member), game: rows[0].game,
     },
     version: rows[0].version,
-    chatVersion: rows[0].room.chatVersion,
+    chatVersion,
     online: online.map((row) => row.member.id),
     idle: online.filter((row) => !row.active).map((row) => row.member.id),
   }
@@ -131,7 +133,7 @@ export function roomRoutes({ db, now = Date.now }: Dependencies) {
   route.post("/:id/messages", limit(db, "chat", 30), async (context) => {
     const roomId = validate(idSchema, context.req.param("id"))
     const playerId = context.get("playerId")
-    const { text } = await body(context, messageSchema)
+    const content = await body(context, messageSchema)
     const message = await db.transaction(async (tx) => {
       const member = tx.select({ seat: roomMembers.seat }).from(roomMembers)
         .where(and(eq(roomMembers.roomId, roomId), eq(roomMembers.playerId, playerId)))
@@ -140,7 +142,7 @@ export function roomRoutes({ db, now = Date.now }: Dependencies) {
         chatVersion: sql`${rooms.chatVersion} + 1`, lastActiveAt: sql`statement_timestamp()`,
       }).where(and(eq(rooms.id, roomId), exists(member))).returning({ version: rooms.chatVersion })
       if (!room) fail(404, "Room not found")
-      const [sent] = await tx.insert(roomMessages).values({ roomId, playerId, text, version: room.version }).returning(messageFields)
+      const [sent] = await tx.insert(roomMessages).values({ roomId, playerId, content, version: room.version }).returning(messageFields)
       if (room.version > chatHistoryLimit) {
         await tx.delete(roomMessages).where(and(eq(roomMessages.roomId, roomId), lte(roomMessages.version, room.version - chatHistoryLimit)))
       }
@@ -179,4 +181,3 @@ export function roomRoutes({ db, now = Date.now }: Dependencies) {
 
   return route
 }
-

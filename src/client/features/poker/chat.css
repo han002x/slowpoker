@@ -34,6 +34,7 @@
 .chat-heading .presence { margin-left: auto; font-size: .69rem; }
 .chat-thread {
   flex: 1;
+  min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
@@ -47,12 +48,76 @@
 .chat-thread .avatar { width: 29px; height: 29px; flex: none; font-size: .74rem; }
 .chat-author { display: flex; gap: 7px; align-items: baseline; font-size: .76rem; margin-bottom: 2px; color: var(--positive); }
 .chat-author time { color: var(--muted); white-space: nowrap; font-size: .66rem; }
+.chat-thread p { white-space: pre-wrap; }
 .chat-own { flex-direction: row-reverse; }
 .chat-own .chat-author { justify-content: flex-end; color: var(--accent); }
 .chat-own p { background: var(--selected); border-radius: 11px 3px 11px 11px; padding: 6px 10px; }
 .room-chat .error-text { margin: 4px 12px; }
+.chat-tools {
+  display: flex;
+  flex-shrink: 0;
+  gap: 2px;
+  padding: 2px 8px 0;
+  border-top: 1px solid var(--border);
+}
+.chat-tools .button { width: 40px; min-height: 36px; padding: 0; flex: none; }
+.chat-tools [aria-pressed=true] { color: var(--accent); background: var(--selected); }
+.chat-emoji button, .sticker-faces button, .chat-sticker > span {
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", emoji;
+}
+.chat-emoji, .sticker-faces { display: grid; grid-template-columns: repeat(auto-fit, minmax(40px, 1fr)); }
+.chat-emoji { max-height: 126px; overflow: auto; padding-inline: 8px; flex-shrink: 0; }
+.chat-emoji button, .sticker-faces button { font-size: 1.36rem; height: 42px; border-radius: var(--control-radius); }
+.chat-emoji button:hover, .sticker-faces button:hover, .sticker-faces [aria-pressed=true] { background: var(--selected); }
+.sticker-faces { grid-template-columns: repeat(6, 1fr); }
+.sticker-faces [aria-pressed=true], .sticker-colors [aria-pressed=true] { box-shadow: 0 0 0 2px var(--accent); }
+.sticker-colors { display: flex; justify-content: center; gap: 14px; }
+.sticker-colors button { background: var(--sticker); border: 4px solid var(--panel); border-radius: 50%; width: 40px; height: 40px; }
+[data-color=gold] { --sticker: #ffc450; }
+[data-color=mint] { --sticker: #7be3c0; }
+[data-color=rose] { --sticker: #ff92aa; }
+[data-color=sky] { --sticker: #8fcfff; }
+.chat-sticker {
+  display: inline-grid;
+  justify-items: center;
+  transform: rotate(-4deg);
+  margin: 6px;
+  text-align: center;
+  filter: drop-shadow(0 3px 1px #0005);
+}
+.chat-sticker > span {
+  color: #14201f;
+  font-size: 2.2rem;
+  line-height: 1.4;
+  background: var(--sticker);
+  padding-inline: .18em;
+  border: 3px solid white;
+  border-radius: 50%;
+}
+.chat-sticker > strong {
+  margin-top: -8px;
+  transform: rotate(2deg);
+  padding: 3px 8px;
+  background: var(--sticker);
+  color: #14201f;
+  border: 3px solid white;
+  border-radius: 10px;
+  max-width: 132px;
+  font: 800 1rem/1.15 var(--display);
+  overflow-wrap: anywhere;
+}
+.sticker-maker .chat-sticker { justify-self: center; }
+.recent-stickers { margin-top: 14px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.recent-stickers button, .gif-grid button { border-radius: 10px; background: var(--bg); }
+.recent-stickers button:hover, .gif-grid button:hover { background: var(--hover); }
+.gif-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; max-height: 42dvh; overflow: auto; }
+.gif-grid img { width: 100%; height: 110px; object-fit: contain; }
+.chat-gif { max-width: 100%; justify-self: center; }
+.chat-gif > a:first-child img { width: 166px; height: 130px; object-fit: contain; }
+.giphy-brand { display: block; width: 134px; margin: 5px auto; }
 .chat-compose {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   gap: 5px;
   padding: 4px 4px 4px 12px;
@@ -73,18 +138,39 @@
   left: 50%;
   transform: translateX(-50%);
   width: min(100%, 560px);
-  height: min(68dvh, 580px);
+  height: min(72dvh, 600px);
+  max-height: calc(100dvh - 12px);
   padding-bottom: env(safe-area-inset-bottom);
   border-radius: var(--radius) var(--radius) 0 0;
   box-shadow: 0 -10px 40px #0005;
 }
-.chat-drawer .chat-heading { padding-block: 8px; }
+.chat-drawer-header {
+  position: relative;
+  padding-top: 14px;
+  touch-action: none;
+  user-select: none;
+}
+.chat-drawer-header::before {
+  content: "";
+  position: absolute;
+  top: 7px;
+  left: calc(50% - 19px);
+  width: 38px;
+  height: 4px;
+  border-radius: 4px;
+  background: var(--outline);
+}
+.chat-drawer .chat-heading { padding-block: 14px 8px; }
 .chat-drawer .chat-heading h2 { font-size: 1rem; }
-.chat-drawer .icon-button, .chat-drawer .chat-compose .button { width: 44px; min-height: 44px; }
+.chat-drawer .icon-button, .chat-drawer .chat-compose .button, .chat-drawer .chat-tools .button { width: 44px; min-height: 44px; }
 .chat-drawer .chat-compose input { font-size: 1rem; }
 .chat-drawer .chat-thread { font-size: .93rem; }
-.chat-turn { min-height: 44px; font-weight: 800; font-size: .85rem; color: var(--on-accent); background: var(--accent); }
+.chat-drawer .chat-emoji { min-height: 42px; }
+.chat-turn { min-height: 44px; flex-shrink: 0; font-weight: 800; font-size: .85rem; color: var(--on-accent); background: var(--accent); }
 
+@media (max-height: 480px) {
+  .chat-drawer { height: calc(100dvh - 12px); }
+}
 @media (min-width: 861px) and (min-height: 600px) {
   .room-playing .room-tabs .button { padding-inline: 1px; white-space: nowrap; }
   .room-playing .room-tabs .players-tab { flex: 1.35; }

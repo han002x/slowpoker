@@ -24,13 +24,23 @@ The table shows stacks, bets, the pot and payouts in **big blinds (BB)**. With b
 
 Leave **Player time per turn** blank for **unlimited** player time. Players never time out on their turns, even if they leave, disconnect, or switch tabs, and a missing player can hold the game until the room expires. In a tournament with minute-based blind levels, unlimited player time also pauses the blind clock after 10 seconds without contact from the acting player and resumes it when that player returns.
 
+**Timebank** is an optional setting when **Player time per turn** is set. By default, each player gets three 20-second extensions per game. Use the Timebank button before the turn expires to spend one extension. Players can use one extension per turn, and unused extensions carry over between hands.
+
 **Player status** appears at each seat and in the Players list in every room. Green means active. Orange means idle after 10 seconds without a check-in from a visible table. Red means offline after 15 seconds without any check-in. Both active and idle players count as online. Watching a hand without clicking keeps you active.
 
-**Room chat** is available before, during and after a game. Open Chat in the room header or the desktop sidebar during play. On mobile, tap the chat icon to open the bottom drawer. Your turn clock keeps running while you chat. The unread count is local to this browser tab. All seated players, including new arrivals, can see the latest 100 messages. Messages are limited to 240 characters and 30 sends per minute per player, and expire with the room.
+**Room chat** is available before, during and after a game. Open Chat in the room header or the desktop sidebar during play. On mobile, tap the chat icon to open the swipe-dismissible bottom drawer. Players can send text with emoji (up to 400 characters), custom captioned stickers, and GIPHY GIFs. Your turn clock keeps running while you chat. The unread count is local to this browser tab. All seated players, including new arrivals, can see the latest 100 messages. Sending is limited to 30 messages per minute per player, and messages expire with the room. Set `VITE_GIPHY_API_KEY` at Vite build time to enable PG-rated GIPHY search and trending results; without a key, players can still paste GIPHY links.
 
 **Pre-turn actions** let you queue one private decision while another player acts. **Check / Fold** checks if possible and otherwise folds. **Call Any** checks if possible and otherwise calls up to your entire stack. **Raise** queues an opening raise to the amount shown. A bet or raise ahead clears that selection. Use the inline controls on desktop or confirm the amount in the mobile sheet. Tap the selected button again or choose **Undo** before your turn. The server plays your saved decision even if you close the tab. Each choice expires after one action or at the end of the betting round.
 
 **Action history** groups decisions by hand, with the newest hand and most recent actions first. Each entry shows the betting round, player, action, and any timeout. Calls and all-ins show chips added on that action. Raises show the total raised to. Use **Older** to browse earlier decisions in the game and **Latest** to return to live updates.
+
+## Room chat
+
+Open **Chat** at the table before, during or after a game. On mobile, tap the chat icon in the room header to open the bottom drawer. Swipe down on its header, tap outside or use the close button to return to the table. Unsent text stays in the drawer. Type a message, add emojis, or choose **Custom stickers** to combine a face, color and caption. Anyone at the table can resend a recent sticker. The dot on **Chat** signals new messages while the panel is closed.
+
+The latest 100 messages are visible to all room members, including players who join later. They expire with the room. Each player can send up to 30 messages per minute. Text is limited to 400 characters and sticker captions to 20.
+
+**GIF** accepts a GIF page or media link from GIPHY. To enable trending GIFs and search, set `VITE_GIPHY_API_KEY` to a [GIPHY web API key](https://developers.giphy.com/docs/api/) before running Vite or building for deployment. Use `.env.local` for host development or the environment of Docker Compose for containers. This value is public in the browser bundle. Search terms and media requests go directly to GIPHY. Chat stores only the GIF ID.
 
 ## Run locally
 
