@@ -20,8 +20,8 @@ export function StickerMaker({ messages, busy, send }: {
   const [caption, setCaption] = useState("Nice hand!")
   const sticker: Sticker = { type: "sticker", face, color, caption: caption.trim() }
   const recent = new Map<string, Sticker>()
-  for (const { media } of messages.slice().reverse()) {
-    if (media?.type === "sticker") recent.set(JSON.stringify(media), media)
+  for (const { content } of messages.slice().reverse()) {
+    if (content.type === "sticker") recent.set(JSON.stringify(content), content)
     if (recent.size === 6) break
   }
 

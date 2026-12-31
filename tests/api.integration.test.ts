@@ -76,6 +76,7 @@ test("private room, concurrent actions, idempotency, deadlines, snapshots, and r
   expect((await request("/rooms", host, { ...settings, smallBlind: 11 })).status).toBe(400)
   const room = await json<RoomView>(await request("/rooms", host, settings), 201)
   expect(room.handTimeSeconds).toBeNull()
+  expect(room.timebank).toBeNull()
   const otherRoom = await json<RoomView>(await request("/rooms", host, { ...settings, name: "Another room" }), 201)
   const listRooms = async (player: string) => json<{ rooms: RoomSummary[] }>(await request("/rooms", player))
   expect((await listRooms(host)).rooms).toEqual([
@@ -245,6 +246,46 @@ test("room turn clocks reset on every action, including after a timeout check", 
 
   now += showdownMs
   expect(await view()).toMatchObject({ hand: 2, actor: 1, deadline: now + 10_000 })
+})
+
+test("timebank is private to the table and extends the deadline once under concurrent requests", async () => {
+  const turnMs = 45_000
+  const [owner, opponent] = await Promise.all([createPlayer(), createPlayer()])
+  for (const timebank of [{ uses: 0 }, { seconds: 601 }, { uses: 1.5 }]) {
+    expect((await request("/rooms", owner, { ...settings, handTimeSeconds: 45, timebank })).status).toBe(400)
+  }
+  expect((await request("/rooms", owner, { ...settings, timebank: {}, handTimeSeconds: null })).status).toBe(400)
+  const room = await json<RoomView>(await request("/rooms", owner, { ...settings, handTimeSeconds: 45, timebank: {} }), 201)
+  expect(room.timebank).toEqual({ uses: 3, seconds: 20 })
+  expect(await json<RoomView>(await request("/rooms/join", opponent, { code: room.code })))
+    .toMatchObject({ timebank: room.timebank })
+  const { gameId } = await json<{ gameId: string }>(await request(`/rooms/${room.id}/start`, owner, {}), 201)
+  const path = `/games/${gameId}`
+  const view = async (id: string) => json<GameView>(await request(path, id))
+  const extend = (id: string, version: number) => request(`${path}/timebank`, id, { version })
+  const start = await view(owner)
+  expect(start.timebank).toEqual({ remaining: 3, active: false })
+  expect((await extend(outsider, start.version)).status).toBe(404)
+  expect((await extend(opponent, start.version)).status).toBe(409)
+
+  const responses = await Promise.all([extend(owner, start.version), extend(owner, start.version)])
+  expect(responses.map((response) => response.status).sort()).toEqual([200, 409])
+  const extended = await view(owner)
+  expect(extended).toMatchObject({ deadline: now + turnMs + 20_000, actor: start.actor, actions: [],
+    version: start.version + 1, timebank: { remaining: 2, active: true } })
+  expect(await view(opponent)).toMatchObject({ deadline: extended.deadline, timebank: { remaining: 3, active: true } })
+  expect((await extend(owner, extended.version)).status).toBe(409)
+
+  now += turnMs
+  expect(await view(owner)).toMatchObject({ version: extended.version, actor: start.actor })
+  now += 20_000
+  expect((await extend(owner, extended.version)).status).toBe(409)
+  expect(await view(owner)).toMatchObject({
+    phase: "showdown", timebank: { remaining: 2, active: false },
+    actions: [{ automatic: true, playerId: owner, action: { type: "fold" } }],
+  })
+  now += showdownMs
+  expect(await view(owner)).toMatchObject({ hand: 2, timebank: { remaining: 2, active: false } })
 })
 
 test("rate limits room-code attempts even when the code does not exist", async () => {
@@ -606,26 +647,34 @@ test("room chat is private, ordered across concurrent sends, bounded and indepen
   const [alice, bob] = await Promise.all([createPlayer(), createPlayer()])
   const room = await json<RoomView>(await request("/rooms", alice, settings), 201)
   const path = `/rooms/${room.id}`
-  const send = (player: string, text: string) => request(`${path}/messages`, player, { text, playerId: outsider })
+  const send = (player: string, body: Record<string, unknown>) => request(`${path}/messages`, player, body)
   const sync = async (after = 0) => json<RoomSync>(await request(`${path}/sync?after=${after}`, bob, {}))
-  expect((await send(outsider, "Hello")).status).toBe(404)
-  for (const invalid of ["   ", "x".repeat(241), "a\u0000b", "two\nlines"]) {
+  const text = { type: "text", text: "  Ready? 🃏  " }
+  const sticker = { type: "sticker", caption: "So close!", face: "🐟", color: "mint" }
+  const gif = { type: "gif", id: "abc123" }
+  expect((await send(outsider, text)).status).toBe(404)
+  for (const invalid of [
+    { ...text, playerId: outsider }, { ...text, text: "   " }, { ...text, text: "x".repeat(401) },
+    { ...text, text: "a\u0000b" }, { ...text, text: "\ud800" }, { ...gif, id: "https://example.org/1.gif" },
+    { ...sticker, face: "<img>" }, { ...sticker, color: "unknown" }, { ...sticker, caption: "" },
+  ]) {
     expect((await send(alice, invalid)).status).toBe(400)
   }
-  const first = await json<RoomMessage>(await send(alice, "  Ready?  "), 201)
-  expect(first).toMatchObject({ playerId: alice, text: "Ready?", version: 1 })
+  const first = await json<RoomMessage>(await send(alice, text), 201)
+  expect(first).toMatchObject({ playerId: alice, content: { type: "text", text: "Ready? 🃏" }, version: 1 })
   await json(await request("/rooms/join", bob, { code: room.code }))
   expect((await sync()).messages).toEqual([first])
   expect((await request(`${path}/sync`, outsider, {})).status).toBe(404)
   await json(await request(`${path}/start`, alice, {}), 201)
   const before = await sync(1)
   expect(before.messages).toEqual([])
-  const responses = await Promise.all([send(alice, "Hi"), send(bob, "Hello")])
+  const responses = await Promise.all([send(alice, sticker), send(bob, gif)])
   expect(responses.map((r) => r.status)).toEqual([201, 201])
   const after = await sync(1)
   expect(after.version).toBe(before.version)
   expect(after.messages.map((m) => m.version)).toEqual([2, 3])
-  expect(after.messages.map((m) => m.text).sort()).toEqual(["Hello", "Hi"])
+  expect(after.messages).toContainEqual(expect.objectContaining({ playerId: alice, content: sticker }))
+  expect(after.messages).toContainEqual(expect.objectContaining({ playerId: bob, content: gif }))
   expect((await sync(3)).messages).toEqual([])
 
   await database.db.execute(sql`
@@ -633,7 +682,7 @@ test("room chat is private, ordered across concurrent sends, bounded and indepen
     select ${room.id}, n, ${alice}, 'Message ' || n from generate_series(4, 100) n
   `)
   await database.db.execute(sql`update rooms set chat_version = 100 where id = ${room.id}`)
-  await json(await send(bob, "Next"), 201)
+  await json(await send(bob, { type: "text", text: "Next" }), 201)
   const retained = (await sync()).messages
   expect(retained).toHaveLength(100)
   expect(retained[0].version).toBe(2)
@@ -735,6 +784,7 @@ test("room chat validates rich messages and preserves text for existing clients"
   const post = (content: unknown) => request(`${path}/messages`, alice, content)
   expect((await request(`${path}/messages`, outsider, gif)).status).toBe(404)
   for (const invalid of [
+    { text: "x".repeat(241) }, { text: "two\nlines" },
     { ...gif, id: "https://example.com/1.gif" }, { ...gif, playerId: outsider },
     { ...sticker, face: "<img>" }, { ...sticker, color: "unknown" }, { ...sticker, caption: "" },
     { ...sticker, caption: "x".repeat(21) }, { ...sticker, caption: "\ud800" },
@@ -743,8 +793,11 @@ test("room chat validates rich messages and preserves text for existing clients"
   const linked = await json<RoomMessage>(await post(gif), 201)
   const custom = await json<RoomMessage>(await post(sticker), 201)
   expect(old).toMatchObject({ text: "Hi 👑", media: null })
+  expect(old.content).toEqual({ type: "text", text: "Hi 👑" })
   expect(linked).toMatchObject({ text: "https://giphy.com/gifs/abc123", media: gif })
   expect(custom).toMatchObject({ text: "🐟 Nice hand!", media: sticker })
   const sync = await json<RoomSync>(await request(`${path}/sync?after=1`, alice, {}))
   expect(sync.messages).toEqual([linked, custom])
+  const long = { type: "text", text: "x".repeat(400) }
+  expect(await json<RoomMessage>(await post(long), 201)).toMatchObject({ content: long, text: long.text })
 })

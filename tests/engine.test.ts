@@ -2,7 +2,7 @@ import { describe, expect, spyOn, test } from "bun:test"
 import { legalActions, preTurnOptions, resolvePreTurnAction, validPreTurn } from "../src/game/betting"
 import { isClockPaused, nextClockCheck } from "../src/game/clocks"
 import { secureIndex, shuffledDeck } from "../src/game/deck"
-import { act, deal, runoutDurationMs, showdownMs, tick } from "../src/game/engine"
+import { act, deal, runoutDurationMs, showdownMs, tick, useTimebank } from "../src/game/engine"
 import { computeAllInEquity, encodeCard, scoreSeven } from "../src/game/equity"
 import { compareRanks, evaluate } from "../src/game/evaluator"
 import { settlePots } from "../src/game/pots"
@@ -184,6 +184,38 @@ test("seeded tables conserve chips on every transition across different table si
     expect(state.players.reduce((sum, player) => sum + player.stack, 0)).toBe(total)
     expect(state.result?.players.reduce((sum, player) => sum + player.net, 0)).toBe(0)
   }
+})
+
+describe("timebank", () => {
+  const turnMs = 45_000
+  const rules = { ...blinds, handTimeSeconds: 45, timebank: { uses: 1, seconds: 20 } }
+
+  test("extends one decision and carries each player's balance into the next hand", () => {
+    const start = deal(seats(100, 100), rules, 0, fixed)
+    expect(() => useTimebank(start, "1", 1)).toThrow("not your turn")
+    expect(() => useTimebank(start, "0", turnMs)).toThrow("expired")
+    const extended = useTimebank(start, "0", turnMs - 1)
+    expect(extended.deadline).toBe(turnMs + 20_000)
+    expect(start.players[0].timebankLeft).toBe(1)
+    const called = act(extended, "0", { type: "call" }, turnMs).state
+    expect(called.deadline).toBe(2 * turnMs)
+    expect(called.timebankActive).toBeUndefined()
+
+    const checked = act(called, "1", { type: "check" }, turnMs + 1).state
+    const checkedFlop = act(checked, "1", { type: "check" }, turnMs + 2).state
+    expect(() => useTimebank(checkedFlop, "0", turnMs + 3)).toThrow("No timebank uses left")
+    const ended = act(checkedFlop, "0", { type: "fold" }, turnMs + 4).state
+    const next = tick(ended, ended.deadline!, fixed).state
+    expect(next.players.map((player) => player.timebankLeft)).toEqual([0, 1])
+    expect(deal(next.players, rules, 0, fixed).players.map((player) => player.timebankLeft)).toEqual([1, 1])
+  })
+
+  test("is inactive when player time per turn is unlimited", () => {
+    const start = deal(seats(100, 100), { ...blinds, handTimeSeconds: null, timebank: { uses: 2, seconds: 20 } }, 0, fixed)
+    expect(start.timebank).toBeUndefined()
+    expect(start.players[0].timebankLeft).toBeUndefined()
+    expect(() => useTimebank(start, "0", 1)).toThrow("Turn expired")
+  })
 })
 
 describe("tournament and turn clocks", () => {

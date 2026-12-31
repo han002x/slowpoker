@@ -4,7 +4,7 @@ import type { Database } from "../../db/client"
 import { games, gameStates, profiles, roomMembers, roomMessages, rooms } from "../../db/schema"
 import { secureIndex } from "../../game/deck"
 import { deal } from "../../game/engine"
-import type { RoomSummary, RoomSync } from "../../shared/contracts"
+import type { RoomMessage, RoomSummary, RoomSync } from "../../shared/contracts"
 import { chatCursorSchema, chatHistoryLimit, idSchema, joinSchema, messageSchema, roomSettingsSchema } from "../../shared/schemas"
 import { body, fail, validate } from "../http"
 import type { ApiEnvironment, Dependencies } from "../http"
@@ -15,6 +15,10 @@ import { saveInitialState } from "./games"
 const messageFields = {
   version: roomMessages.version, playerId: roomMessages.playerId, text: roomMessages.text,
   media: roomMessages.media, sentAt: roomMessages.sentAt,
+}
+
+function roomMessage(row: Omit<RoomMessage, "content">): RoomMessage {
+  return { ...row, content: row.media ?? { type: "text", text: row.text } }
 }
 
 async function roomSnapshot(db: Database, roomId: string, playerId: string): Promise<Omit<RoomSync, "messages"> & { chatVersion: number }> {
@@ -36,14 +40,16 @@ async function roomSnapshot(db: Database, roomId: string, playerId: string): Pro
   const online = rows.filter((row) => row.online)
   const {
     id, code, hostId, name, startingChips, smallBlind, bigBlind, capacity, blindMode, blindInterval, handTimeSeconds,
+    timebank, chatVersion,
   } = rows[0].room
   return {
     room: {
       id, code, hostId, name, startingChips, smallBlind, bigBlind, capacity, blindMode, blindInterval, handTimeSeconds,
+      timebank, chatVersion,
       members: rows.map((row) => row.member), game: rows[0].game,
     },
     version: rows[0].version,
-    chatVersion: rows[0].room.chatVersion,
+    chatVersion,
     online: online.map((row) => row.member.id),
     idle: online.filter((row) => !row.active).map((row) => row.member.id),
   }
@@ -126,7 +132,7 @@ export function roomRoutes({ db, now = Date.now }: Dependencies) {
     const messages = after >= chatVersion ? [] : await db.select(messageFields).from(roomMessages)
       .where(and(eq(roomMessages.roomId, roomId), gt(roomMessages.version, after), lte(roomMessages.version, chatVersion)))
       .orderBy(asc(roomMessages.version))
-    return context.json({ ...snapshot, messages } satisfies RoomSync)
+    return context.json({ ...snapshot, messages: messages.map(roomMessage) } satisfies RoomSync)
   })
 
   route.post("/:id/messages", limit(db, "chat", 30), async (context) => {
@@ -150,7 +156,7 @@ export function roomRoutes({ db, now = Date.now }: Dependencies) {
       }
       return sent
     })
-    return context.json(message, 201)
+    return context.json(roomMessage(message), 201)
   })
 
   route.post("/:id/start", limit(db, "start", 10), async (context) => {
@@ -183,4 +189,3 @@ export function roomRoutes({ db, now = Date.now }: Dependencies) {
 
   return route
 }
-

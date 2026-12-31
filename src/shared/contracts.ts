@@ -1,11 +1,12 @@
 import type { Card, GameEvent, GamePhase, HandResult, LegalActions, PreTurnAction, PreTurnOptions, RunoutInfo } from "../game/types"
-import type { MessageMedia, ProfileInput, RoomSettings } from "./schemas"
+import type { MessageContent, MessageMedia, ProfileInput, RoomSettings } from "./schemas"
 
 interface PlayerSummary extends ProfileInput { id: string }
 export interface Profile extends PlayerSummary { publicId: string }
 export interface Member extends PlayerSummary { seat: number }
 export interface RoomView extends RoomSettings {
   id: string
+  chatVersion: number
   code: string
   hostId: string
   members: Member[]
@@ -17,6 +18,7 @@ export interface RoomMessage {
   playerId: string
   text: string
   media: MessageMedia | null
+  content: MessageContent
   sentAt: string
 }
 
@@ -51,6 +53,7 @@ export interface GameView extends ActionHistory {
   bigBlindSeat: number
   actor: number | null
   deadline: number | null
+  timebank: { remaining: number; active: boolean } | null
   board: Card[]
   pot: number
   smallBlind: number

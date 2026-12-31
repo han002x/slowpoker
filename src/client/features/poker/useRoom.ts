@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import type { PlayerAction, PreTurnAction } from "../../../game/types"
 import type { GameView, RoomMessage, RoomSync, RoomView } from "../../../shared/contracts"
-import type { MessageContent } from "../../../shared/schemas"
 import { chatHistoryLimit } from "../../../shared/schemas"
+import type { MessageContent } from "../../../shared/schemas"
 import type { PlayerStatus } from "../../components/ui"
 import { api, ApiError, formatError } from "../../lib/api"
 
@@ -189,11 +189,21 @@ export function useRoom(roomId: string) {
     }
   }, [game, members, pending])
 
+  async function updateGame(path: string, body: unknown) {
+    try {
+      const next = await api<GameView>(path, { method: "POST", body })
+      controls.current?.applyGame(next)
+    } catch (error) {
+      await controls.current?.refresh("game")
+      throw error
+    }
+  }
+
   return {
     room, game: tableGame, error, connection, presence, messages,
     async sendMessage(content: MessageContent) {
       const message = await api<RoomMessage>(`/rooms/${roomId}/messages`, {
-        method: "POST", body: content, signal: AbortSignal.timeout(refreshTimeoutMs),
+        method: "POST", body: content, signal: AbortSignal.timeout(10_000),
       })
       receive([message])
     },
@@ -202,16 +212,11 @@ export function useRoom(roomId: string) {
       await api(`/rooms/${roomId}/start`, { method: "POST" })
       await controls.current?.refresh("room")
     },
-    async submit(game: GameView, action: PlayerAction) {
-      try {
-        const next = await api<GameView>(`/games/${game.id}/actions`, {
-          method: "POST", body: { id: crypto.randomUUID(), version: game.version, action },
-        })
-        controls.current?.applyGame(next)
-      } catch (error) {
-        await controls.current?.refresh("game")
-        throw error
-      }
+    submit(game: GameView, action: PlayerAction) {
+      return updateGame(`/games/${game.id}/actions`, { id: crypto.randomUUID(), version: game.version, action })
+    },
+    extendTurn(game: GameView) {
+      return updateGame(`/games/${game.id}/timebank`, { version: game.version })
     },
     async setPreTurn({ id, version, hand, phase }: GameView, action: PreTurnAction | null) {
       // Serialize writes so a delayed toggle cannot overwrite a subsequent Undo.

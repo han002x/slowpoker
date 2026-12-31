@@ -29,6 +29,7 @@ export interface HandPlayer extends Seat {
   committed: number
   streetChips: number
   actedAt: number | null
+  timebankLeft?: number
 }
 
 export interface Award {
@@ -44,12 +45,18 @@ export interface HandResult {
   players: { playerId: string; won: boolean; net: number; stack: number }[]
 }
 
+export interface TimebankSettings {
+  uses: number
+  seconds: number
+}
+
 export interface TableRules {
   smallBlind: number
   bigBlind: number
   blindMode?: "fixed" | "hands" | "minutes"
   blindInterval?: number
   handTimeSeconds?: number | null
+  timebank?: TimebankSettings | null
 }
 
 export interface RunoutInfo {
@@ -66,8 +73,10 @@ export interface GameState {
     level: number
     maxLevel: number
   }
-  idle?: { seenAt: number; paused?: boolean; remainingMs?: number }
+  idle?: { seenAt: number; paused?: boolean }
   handTimeSeconds?: number
+  timebank?: TimebankSettings
+  timebankActive?: boolean
   phase: Exclude<GamePhase, "waiting">
   hand: number
   dealer: number
