@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import type { PlayerAction } from "../../../game/types"
-import type { GameView, RoomSync, RoomView } from "../../../shared/contracts"
+import type { GameView, RoomMessage, RoomSync, RoomView } from "../../../shared/contracts"
+import { chatHistoryLimit } from "../../../shared/schemas"
 import type { PlayerStatus } from "../../components/ui"
 import { api, ApiError, formatError } from "../../lib/api"
 
@@ -11,12 +12,23 @@ const refreshTimeoutMs = 8000
 export function useRoom(roomId: string) {
   const [room, setRoom] = useState<RoomView | null>(null)
   const [game, setGame] = useState<GameView | null>(null)
+  const [messages, setMessages] = useState<RoomMessage[]>([])
   const [presence, setPresence] = useState<Presence>({})
   const [connection, setConnection] = useState<"connecting" | "live" | "reconnecting">("connecting")
   const [error, setError] = useState("")
   const controls = useRef<{ refresh: (kind: Refresh) => Promise<void>; applyGame: (game: GameView) => void }>(null)
 
+  function receive(incoming: RoomMessage[]) {
+    // A send response and a poll can deliver the same message in either order.
+    setMessages((current) => {
+      const byVersion = new Map(current.map((message) => [message.version, message]))
+      for (const message of incoming) byVersion.set(message.version, message)
+      return [...byVersion.values()].sort((a, b) => a.version - b.version).slice(-chatHistoryLimit)
+    })
+  }
+
   useEffect(() => {
+    let chatCursor = 0
     let active = true
     let latestRoom: RoomView | null = null
     let latestGame: GameView | null = null
@@ -72,10 +84,18 @@ export function useRoom(roomId: string) {
         try {
           let version: number | null = null
           if (task !== "game" || !latestRoom || reconnecting) {
-            const away = document.hidden ? "?away=1" : ""
-            const { room: next, online, idle, version: serverVersion } =
-              await requestRefresh<RoomSync>(`/rooms/${roomId}/sync${away}`, "POST")
+            const params = new URLSearchParams()
+            if (document.hidden) params.set("away", "1")
+            if (chatCursor) params.set("after", String(chatCursor))
+            const query = params.size ? `?${params}` : ""
+            const { room: next, online, idle, version: serverVersion, messages } =
+              await requestRefresh<RoomSync>(`/rooms/${roomId}/sync${query}`, "POST")
             if (!active) break
+            // Only polls advance the cursor. A send can arrive ahead of another player's message.
+            if (messages.length) {
+              chatCursor = messages[messages.length - 1].version
+              receive(messages)
+            }
             if (latestRoom?.game?.id !== next.game?.id) {
               latestGame = null
               setGame(null)
@@ -155,7 +175,13 @@ export function useRoom(roomId: string) {
   }, [game, members])
 
   return {
-    room, game: tableGame, error, connection, presence,
+    room, game: tableGame, error, connection, presence, messages,
+    async sendMessage(text: string) {
+      const message = await api<RoomMessage>(`/rooms/${roomId}/messages`, {
+        method: "POST", body: { text }, signal: AbortSignal.timeout(refreshTimeoutMs),
+      })
+      receive([message])
+    },
     refresh: () => controls.current?.refresh("room"),
     async start() {
       await api(`/rooms/${roomId}/start`, { method: "POST" })

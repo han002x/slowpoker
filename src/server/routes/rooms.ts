@@ -1,18 +1,22 @@
-import { and, asc, eq, exists, isNull, lt, or, sql } from "drizzle-orm"
+import { and, asc, eq, exists, gt, isNull, lt, lte, or, sql } from "drizzle-orm"
 import { Hono } from "hono"
 import type { Database } from "../../db/client"
-import { games, gameStates, profiles, roomMembers, rooms } from "../../db/schema"
+import { games, gameStates, profiles, roomMembers, roomMessages, rooms } from "../../db/schema"
 import { secureIndex } from "../../game/deck"
 import { deal } from "../../game/engine"
 import type { RoomSummary, RoomSync } from "../../shared/contracts"
-import { idSchema, joinSchema, roomSettingsSchema } from "../../shared/schemas"
+import { chatCursorSchema, chatHistoryLimit, idSchema, joinSchema, messageSchema, roomSettingsSchema } from "../../shared/schemas"
 import { body, fail, validate } from "../http"
 import type { ApiEnvironment, Dependencies } from "../http"
 import { limit } from "../middleware/auth"
 import { members, withRoomActivity } from "../membership"
 import { saveInitialState } from "./games"
 
-async function roomSnapshot(db: Database, roomId: string, playerId: string): Promise<RoomSync> {
+const messageFields = {
+  version: roomMessages.version, playerId: roomMessages.playerId, text: roomMessages.text, sentAt: roomMessages.sentAt,
+}
+
+async function roomSnapshot(db: Database, roomId: string, playerId: string): Promise<Omit<RoomSync, "messages"> & { chatVersion: number }> {
   const membership = db.select({ seat: roomMembers.seat }).from(roomMembers)
     .where(and(eq(roomMembers.roomId, roomId), eq(roomMembers.playerId, playerId)))
   const rows = await withRoomActivity(db, roomId, playerId).select({
@@ -38,6 +42,7 @@ async function roomSnapshot(db: Database, roomId: string, playerId: string): Pro
       members: rows.map((row) => row.member), game: rows[0].game,
     },
     version: rows[0].version,
+    chatVersion: rows[0].room.chatVersion,
     online: online.map((row) => row.member.id),
     idle: online.filter((row) => !row.active).map((row) => row.member.id),
   }
@@ -104,6 +109,7 @@ export function roomRoutes({ db, now = Date.now }: Dependencies) {
   route.post("/:id/sync", async (context) => {
     const roomId = validate(idSchema, context.req.param("id"))
     const playerId = context.get("playerId")
+    const after = validate(chatCursorSchema, context.req.query("after"))
     // A background tab keeps the player online without overriding a visible tab.
     const away = context.req.query("away") === "1"
     const lastContact = away ? roomMembers.lastSeenAt : roomMembers.lastVisibleAt
@@ -115,7 +121,32 @@ export function roomRoutes({ db, now = Date.now }: Dependencies) {
       eq(roomMembers.playerId, playerId),
       or(isNull(lastContact), lt(lastContact, sql`statement_timestamp() - interval '5 seconds'`)),
     ))
-    return context.json(await roomSnapshot(db, roomId, playerId))
+    const { chatVersion, ...snapshot } = await roomSnapshot(db, roomId, playerId)
+    const messages = after >= chatVersion ? [] : await db.select(messageFields).from(roomMessages)
+      .where(and(eq(roomMessages.roomId, roomId), gt(roomMessages.version, after), lte(roomMessages.version, chatVersion)))
+      .orderBy(asc(roomMessages.version))
+    return context.json({ ...snapshot, messages } satisfies RoomSync)
+  })
+
+  route.post("/:id/messages", limit(db, "chat", 30), async (context) => {
+    const roomId = validate(idSchema, context.req.param("id"))
+    const playerId = context.get("playerId")
+    const { text } = await body(context, messageSchema)
+    const message = await db.transaction(async (tx) => {
+      const member = tx.select({ seat: roomMembers.seat }).from(roomMembers)
+        .where(and(eq(roomMembers.roomId, roomId), eq(roomMembers.playerId, playerId)))
+      // Serialize sends per room so a poll can never skip a slower, earlier commit.
+      const [room] = await tx.update(rooms).set({
+        chatVersion: sql`${rooms.chatVersion} + 1`, lastActiveAt: sql`statement_timestamp()`,
+      }).where(and(eq(rooms.id, roomId), exists(member))).returning({ version: rooms.chatVersion })
+      if (!room) fail(404, "Room not found")
+      const [sent] = await tx.insert(roomMessages).values({ roomId, playerId, text, version: room.version }).returning(messageFields)
+      if (room.version > chatHistoryLimit) {
+        await tx.delete(roomMessages).where(and(eq(roomMessages.roomId, roomId), lte(roomMessages.version, room.version - chatHistoryLimit)))
+      }
+      return sent
+    })
+    return context.json(message, 201)
   })
 
   route.post("/:id/start", limit(db, "start", 10), async (context) => {

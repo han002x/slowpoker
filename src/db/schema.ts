@@ -40,6 +40,7 @@ export const rooms = pgTable("rooms", {
   blindMode: text("blind_mode").$type<RoomSettings["blindMode"]>().notNull().default("fixed"),
   blindInterval: integer("blind_interval").notNull().default(10),
   handTimeSeconds: integer("hand_time_seconds"),
+  chatVersion: integer("chat_version").notNull().default(0),
   currentGameId: uuid("current_game_id").references((): AnyPgColumn => games.id),
 })
 
@@ -50,6 +51,17 @@ export const roomMembers = pgTable("room_members", {
   lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
   lastVisibleAt: timestamp("last_visible_at", { withTimezone: true }),
 }, (table) => [primaryKey({ columns: [table.roomId, table.playerId] })])
+
+export const roomMessages = pgTable("room_messages", {
+  roomId: uuid("room_id").notNull(),
+  version: integer().notNull(),
+  playerId: uuid("player_id").notNull(),
+  text: text().notNull(),
+  sentAt: timestamp("sent_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.roomId, table.version] }),
+  foreignKey({ columns: [table.roomId, table.playerId], foreignColumns: [roomMembers.roomId, roomMembers.playerId] }).onDelete("cascade"),
+])
 
 export const games = pgTable("games", {
   id: uuid().defaultRandom().primaryKey(),

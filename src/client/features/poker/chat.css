@@ -1,0 +1,111 @@
+.chat-trigger { position: relative; }
+.chat-trigger[aria-pressed=true] { color: var(--accent); background: var(--selected); }
+.chat-count {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  padding-inline: 4px;
+  border-radius: 12px;
+  min-width: 18px;
+  line-height: 18px;
+  font-size: .66rem;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.room-tabs .chat-count { top: 0; right: 0; }
+.room-page:not(.room-playing) .room-sidebar.chatting { grid-template-rows: minmax(0, 1fr); }
+.room-sidebar.chatting { grid-template-columns: minmax(0, 1fr); }
+.room-chat {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}
+.chat-heading {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  padding: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.chat-heading > svg { color: var(--accent); }
+.chat-heading h2 { font: 800 .94rem/1.3 Manrope, sans-serif; }
+.chat-heading .presence { margin-left: auto; font-size: .69rem; }
+.chat-thread {
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: 14px 12px;
+  font-size: .83rem;
+  line-height: 1.5;
+  outline-offset: -2px;
+}
+.chat-thread article { display: flex; gap: 9px; align-items: flex-start; overflow-wrap: anywhere; }
+.chat-thread article + article { margin-top: 16px; }
+.chat-thread .avatar { width: 29px; height: 29px; flex: none; font-size: .74rem; }
+.chat-author { display: flex; gap: 7px; align-items: baseline; font-size: .76rem; margin-bottom: 2px; color: var(--positive); }
+.chat-author time { color: var(--muted); white-space: nowrap; font-size: .66rem; }
+.chat-own { flex-direction: row-reverse; }
+.chat-own .chat-author { justify-content: flex-end; color: var(--accent); }
+.chat-own p { background: var(--selected); border-radius: 11px 3px 11px 11px; padding: 6px 10px; }
+.room-chat .error-text { margin: 4px 12px; }
+.chat-compose {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 4px 4px 12px;
+  margin: 0 10px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+.chat-compose:focus-within { border-color: var(--accent); }
+.chat-compose input { flex: 1; min-width: 0; outline: none; font-size: .85rem; height: 36px; }
+.chat-compose input::placeholder { color: var(--muted); }
+.chat-compose .button { width: 36px; min-height: 36px; padding: 0; }
+.chat-overlay { background: #0007; }
+.chat-drawer {
+  position: fixed;
+  z-index: 11;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(100%, 560px);
+  height: min(68dvh, 580px);
+  padding-bottom: env(safe-area-inset-bottom);
+  border-radius: var(--radius) var(--radius) 0 0;
+  box-shadow: 0 -10px 40px #0005;
+}
+.chat-drawer .chat-heading { padding-block: 8px; }
+.chat-drawer .chat-heading h2 { font-size: 1rem; }
+.chat-drawer .icon-button, .chat-drawer .chat-compose .button { width: 44px; min-height: 44px; }
+.chat-drawer .chat-compose input { font-size: 1rem; }
+.chat-drawer .chat-thread { font-size: .93rem; }
+.chat-turn { min-height: 44px; font-weight: 800; font-size: .85rem; color: var(--on-accent); background: var(--accent); }
+
+@media (min-width: 861px) and (min-height: 600px) {
+  .room-playing .room-tabs .button { padding-inline: 1px; white-space: nowrap; }
+  .room-playing .room-tabs .players-tab { flex: 1.35; }
+}
+@media (max-width: 530px) {
+  .room-heading-actions .room-drawer-trigger { position: relative; width: 44px; padding: 0; }
+  .room-drawer-trigger .drawer-count {
+    position: absolute;
+    top: -5px;
+    right: -4px;
+    gap: 3px;
+    padding: 1px 4px;
+    font-size: .65rem;
+  }
+}
+@media (max-width: 860px), (max-height: 599px) {
+  .room-heading .chat-trigger { width: 44px; min-height: 44px; padding: 0; }
+  .room-heading .chat-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .room-heading .chat-count { top: -4px; right: -3px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .chat-drawer { animation: open-chat .18s ease-out; }
+  @keyframes open-chat { from { transform: translate(-50%, 100%); } }
+}

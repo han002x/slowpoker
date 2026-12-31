@@ -24,6 +24,12 @@ export const roomSettingsSchema = z.object({
 }).refine(({ smallBlind, bigBlind, startingChips }) => smallBlind < bigBlind && bigBlind <= startingChips,
   "Use a small blind below the big blind, and a big blind within the starting stack")
 
+export const chatHistoryLimit = 100
+export const maxMessageLength = 240
+export const messageSchema = z.object({
+  text: z.string().trim().min(1, "Enter a message").max(maxMessageLength).regex(/^[^\u0000-\u001f\u007f]+$/u, "Enter a single line of text"),
+})
+export const chatCursorSchema = z.coerce.number().int().min(0).max(2_147_483_647).default(0)
 export const joinSchema = z.object({ code: roomCodeSchema })
 export const profileSchema = z.object({
   name: z.string().trim().min(1).max(24),
