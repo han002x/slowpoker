@@ -47,7 +47,8 @@ export function useRoom(roomId: string) {
     function applyGame(next: GameView) {
       if (!active || next.id !== latestRoom?.game?.id || (latestGame && latestGame.version > next.version)) return
       clearTimeout(timer)
-      if (next.refreshAt !== null && !(latestRoom.idleMode && document.hidden)) {
+      const pausesWhenAway = latestRoom.handTimeSeconds == null && latestRoom.blindMode === "minutes"
+      if (next.refreshAt !== null && !(pausesWhenAway && document.hidden)) {
         timer = setTimeout(() => { void refresh("game") }, Math.max(150, next.refreshAt - next.serverTime + 120))
       }
       if (latestGame?.version === next.version) return
@@ -98,7 +99,7 @@ export function useRoom(roomId: string) {
           }
           if (latestRoom.game?.id && (task !== "poll" || reconnecting || !latestGame ||
             (version !== null && version > latestGame.version))) {
-            const away = latestRoom.idleMode && document.hidden ? "?away=1" : ""
+            const away = latestRoom.handTimeSeconds == null && latestRoom.blindMode === "minutes" && document.hidden ? "?away=1" : ""
             const current = await requestRefresh<GameView>(`/games/${latestRoom.game.id}${away}`)
             applyGame(current)
           }

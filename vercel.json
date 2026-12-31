@@ -3,7 +3,7 @@
   "framework": "vite",
   "bunVersion": "1.x",
   "installCommand": "bun install --frozen-lockfile",
-  "buildCommand": "bun run build",
+  "buildCommand": "bun run build:vercel",
   "outputDirectory": "dist",
   "crons": [{ "path": "/api/cron/cleanup", "schedule": "0 4 * * *" }],
   "routes": [

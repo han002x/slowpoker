@@ -3,16 +3,17 @@ import { useState } from "react"
 import type { GameEvent } from "../../../game/types"
 import type { ActionHistory, GameView } from "../../../shared/contracts"
 import { Button, ErrorText } from "../../components/ui"
-import { api, chips, formatError } from "../../lib/api"
+import { api, formatError } from "../../lib/api"
+import { formatChips } from "./useChipDisplay"
 
 function actionLabel({ action, chips: paid }: GameEvent) {
-  const amount = paid === null ? "" : ` ${chips.format(paid)}`
+  const amount = paid === null ? "" : ` ${formatChips(paid)}`
   switch (action.type) {
     case "fold": return "Folded"
     case "check": return "Checked"
     case "call": return `Called${amount}`
     case "all_in": return `All in${amount}`
-    case "raise": return `Raised to ${chips.format(action.amount)}`
+    case "raise": return `Raised to ${formatChips(action.amount)}`
   }
 }
 
