@@ -1,4 +1,5 @@
-import { Check, ChevronLeft, Clipboard, Clock3, Coins, History, Link2, Trophy, UsersRound } from "lucide-react"
+import * as Drawer from "@radix-ui/react-dialog"
+import { Check, ChevronLeft, Clipboard, Clock3, Coins, History, Link2, MessageCircle, Trophy, UsersRound } from "lucide-react"
 import { useState } from "react"
 import { turnMs } from "../../../game/clocks"
 import { ActionHistoryPanel } from "./ActionHistoryPanel"
@@ -6,8 +7,10 @@ import { ThemePicker } from "../../components/ThemePicker"
 import { Avatar, Button, ErrorText } from "../../components/ui"
 import { chips, formatError } from "../../lib/api"
 import { navigate } from "../../lib/navigation"
+import { ChatPanel } from "./ChatPanel"
 import { Controls } from "./Controls"
 import { Table } from "./Table"
+import { useCompactTable } from "./useCompactTable"
 import { useRoom } from "./useRoom"
 import { useRunout } from "./useRunout"
 
@@ -16,7 +19,10 @@ export default function Room({ roomId, playerId }: { roomId: string; playerId: s
   const runout = useRunout(game, playerId)
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState("")
+  const compact = useCompactTable()
   const [panel, setPanel] = useState<"players" | "invite" | null>(null)
+  const [chatOpen, setChatOpen] = useState(false)
+  const [readVersion, setReadVersion] = useState(0)
   const [copied, setCopied] = useState(false)
 
   async function perform(operation: () => Promise<void>) {
@@ -31,6 +37,13 @@ export default function Room({ roomId, playerId }: { roomId: string; playerId: s
       : <p className="muted" role="status">Opening private room…</p>}
   </main>
 
+  function showPanel(next: typeof panel) {
+    setChatOpen(false)
+    setPanel(!chatOpen && panel === next ? null : next)
+  }
+
+  const chatting = !compact && chatOpen
+  const unread = !chatOpen && room.chatVersion > readVersion && <span className="chat-unread" aria-label="New messages" />
   const isHost = room.hostId === playerId
   const canStart = isHost && room.game?.status !== "playing"
   const invitation = `${window.location.origin}/?join=${room.code}`
@@ -40,7 +53,7 @@ export default function Room({ roomId, playerId }: { roomId: string; playerId: s
   const decisionTimeMs = room.handTimeSeconds != null ? room.handTimeSeconds * 1000
     : turnMs + (game?.timebank?.active ? timebankSeconds * 1000 : 0)
   const playing = game && game.phase !== "completed"
-  return <main className={`page inner-page room-page${playing ? " room-playing" : ""}`}>
+  const table = <main className={`page inner-page room-page${playing ? " room-playing" : ""}`}>
     <div className="room-heading">
       <div className="page-heading">
         {playing && <a className="back-to-lobby" href="/" aria-label="Back to lobby"><ChevronLeft size={22} /></a>}
@@ -58,6 +71,11 @@ export default function Room({ roomId, playerId }: { roomId: string; playerId: s
         </p>
       </div>
       {playing && <ThemePicker />}
+      {compact && <Drawer.Trigger asChild>
+        <Button variant="outline" className="chat-trigger" aria-label="Chat" title="Chat">
+          <MessageCircle size={18} />{unread}
+        </Button>
+      </Drawer.Trigger>}
       <Button variant="outline" className="room-rankings" aria-label="Room leaderboard" title="Room leaderboard"
         onClick={() => navigate(`/rankings?room=${room.id}${room.blindMode !== "fixed" ? "&mode=tournament" : ""}`)}><Trophy size={17} /> <span>Standings</span></Button>
     </div>
@@ -80,17 +98,25 @@ export default function Room({ roomId, playerId }: { roomId: string; playerId: s
         {!game && !isHost && !room.game && <section className="surface controls"><p className="muted">Waiting for the host to start the game.</p></section>}
       </div>
       <aside className="room-sidebar" aria-label="Room details">
-        {playing && <div className="room-tabs" role="group" aria-label="Room panels">
-          <Button variant="ghost" aria-pressed={!panel} onClick={() => setPanel(null)}><History size={16} /> History</Button>
-          <Button variant="ghost" aria-pressed={panel === "players"} onClick={() => setPanel(panel === "players" ? null : "players")}>
-            <UsersRound size={16} /> Players ({room.members.length})
+        {(!compact || playing) && <div className="room-tabs" role="group" aria-label="Room panels">
+          <Button variant="ghost" aria-pressed={!chatting && (!playing || !panel)} onClick={() => showPanel(null)}>
+            {playing ? <><History size={16} /> History</> : <><UsersRound size={16} /> Room details</>}
           </Button>
-          <Button variant="ghost" aria-pressed={panel === "invite"} onClick={() => setPanel(panel === "invite" ? null : "invite")}>
-            <Link2 size={16} /> Invite
-          </Button>
+          {!compact && <Button variant="ghost" aria-pressed={chatting} onClick={() => setChatOpen(true)}>
+            <MessageCircle size={16} /> Chat{unread}
+          </Button>}
+          {playing && <>
+            <Button variant="ghost" aria-pressed={!chatting && panel === "players"} onClick={() => showPanel("players")}>
+              <UsersRound size={16} /> Players ({room.members.length})
+            </Button>
+            <Button variant="ghost" aria-pressed={!chatting && panel === "invite"} onClick={() => showPanel("invite")}>
+              <Link2 size={16} /> Invite
+            </Button>
+          </>}
         </div>}
-        {game && <div className="history-slot" hidden={Boolean(playing && panel)}><ActionHistoryPanel key={game.id} game={game} /></div>}
-        <section className="surface content-panel invite-panel" hidden={Boolean(playing && panel !== "invite")}>
+        <ChatPanel room={room} playerId={playerId} open={chatOpen} compact={compact} onRead={setReadVersion} />
+        {game && <div className="history-slot" hidden={chatting || Boolean(playing && panel)}><ActionHistoryPanel key={game.id} game={game} /></div>}
+        <section className="surface content-panel invite-panel" hidden={chatting || Boolean(playing && panel !== "invite")}>
           <h2><Link2 size={17} /> Invitation</h2>
           <div className="invite-code"><span className="muted">Room code</span><strong>{room.code}</strong></div>
           <Button variant="outline" className="invite-button" onClick={() => void perform(async () => {
@@ -104,7 +130,7 @@ export default function Room({ roomId, playerId }: { roomId: string; playerId: s
           <input className={actionError === "Copy the invitation address below." ? "input" : "sr-only"} tabIndex={actionError === "Copy the invitation address below." ? 0 : -1}
             aria-label="Invitation address" readOnly value={invitation} onFocus={(event) => event.currentTarget.select()} />
         </section>
-        <section className="surface content-panel players-panel" hidden={Boolean(playing && panel !== "players")}>
+        <section className="surface content-panel players-panel" hidden={chatting || Boolean(playing && panel !== "players")}>
           <div className="players-heading">
             <h2>Players</h2><span className="presence"><span className={`live-dot ${connection}`} />
               {connection === "live" ? `${connected} online` : connection === "connecting" ? "Connecting…" : "Reconnecting…"}</span>
@@ -121,4 +147,5 @@ export default function Room({ roomId, playerId }: { roomId: string; playerId: s
       </aside>
     </div>
   </main>
+  return <Drawer.Root open={compact && chatOpen} onOpenChange={setChatOpen}>{table}</Drawer.Root>
 }

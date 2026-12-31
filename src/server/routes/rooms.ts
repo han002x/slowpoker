@@ -10,6 +10,7 @@ import { body, fail, validate } from "../http"
 import type { ApiEnvironment, Dependencies } from "../http"
 import { limit } from "../middleware/auth"
 import { members, withRoomActivity } from "../membership"
+import { chatRoutes } from "./chat"
 import { saveInitialState } from "./games"
 
 async function roomSnapshot(db: Database, roomId: string, playerId: string): Promise<RoomSync> {
@@ -29,12 +30,12 @@ async function roomSnapshot(db: Database, roomId: string, playerId: string): Pro
   if (!rows.length) fail(404, "Room not found")
   const {
     id, code, hostId, name, startingChips, smallBlind, bigBlind, capacity, blindMode, blindInterval, idleMode, handTimeSeconds,
-    timebank,
+    timebank, chatVersion,
   } = rows[0].room
   return {
     room: {
       id, code, hostId, name, startingChips, smallBlind, bigBlind, capacity, blindMode, blindInterval, idleMode, handTimeSeconds,
-      timebank,
+      timebank, chatVersion,
       members: rows.map((row) => row.member), game: rows[0].game,
     },
     version: rows[0].version,
@@ -139,6 +140,7 @@ export function roomRoutes({ db, now = Date.now }: Dependencies) {
     return context.json({ gameId }, 201)
   })
 
+  route.route("/:id/messages", chatRoutes(db))
   return route
 }
 

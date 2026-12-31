@@ -1,5 +1,5 @@
 import { Clock3, Minus, Plus, Sparkles } from "lucide-react"
-import { useEffect, useState, useSyncExternalStore } from "react"
+import { useEffect, useState } from "react"
 import * as Dialog from "@radix-ui/react-dialog"
 import type { CSSProperties } from "react"
 import { showdownMs } from "../../../game/engine"
@@ -8,14 +8,8 @@ import type { GameView } from "../../../shared/contracts"
 import { ChipStack } from "../../components/chips"
 import { Avatar, Button } from "../../components/ui"
 import { chips } from "../../lib/api"
+import { useCompactTable } from "./useCompactTable"
 import type { RunoutPresentation } from "./useRunout"
-
-const compact = window.matchMedia("(max-width: 860px), (max-height: 599px)")
-
-function subscribe(callback: () => void) {
-  compact.addEventListener("change", callback)
-  return () => compact.removeEventListener("change", callback)
-}
 
 function useRemaining(deadline: number | null, serverTime: number) {
   const [remainingMs, setRemainingMs] = useState(Math.max(0, (deadline ?? serverTime) - serverTime))
@@ -97,7 +91,7 @@ export function Controls({
         ? "controls-active"
         : "controls-idle"
 
-  const smallScreen = useSyncExternalStore(subscribe, () => compact.matches)
+  const smallScreen = useCompactTable()
   const [sizing, setSizing] = useState(false)
   useEffect(() => { if (!smallScreen) setSizing(false) }, [smallScreen])
   const remainingMs = useRemaining(deadline, serverTime)

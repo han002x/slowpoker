@@ -50,3 +50,22 @@ export const historyQuerySchema = z.object({ before: z.coerce.number().int().pos
 
 export type RoomSettings = z.infer<typeof roomSettingsSchema>
 export type ProfileInput = z.infer<typeof profileSchema>
+
+export const chatHistorySize = 100
+export const chatTextLimit = 400
+export const stickerCaptionLimit = 20
+export const stickerColors = ["gold", "mint", "rose", "sky"] as const
+export const stickerFaces = ["😎", "🤯", "🥶", "🤡", "🐟", "🦈", "🔥", "👑", "🍀", "💸", "🃏", "🎯"] as const
+export const giphyIdSchema = z.string().regex(/^[a-zA-Z0-9]{1,64}$/, "Invalid GIPHY ID")
+const messageText = (limit: number) => z.string().trim().min(1).max(limit)
+  .regex(/^[^\u0000\ud800-\udfff]+$/u, "Invalid characters")
+export const messageSchema = z.discriminatedUnion("type", [
+  z.strictObject({ type: z.literal("text"), text: messageText(chatTextLimit) }),
+  z.strictObject({ type: z.literal("gif"), id: giphyIdSchema }),
+  z.strictObject({
+    type: z.literal("sticker"), face: z.enum(stickerFaces), color: z.enum(stickerColors),
+    caption: messageText(stickerCaptionLimit),
+  }),
+])
+export const chatQuerySchema = z.object({ after: z.coerce.number().int().min(0).max(2_147_483_647).default(0) })
+export type MessageContent = z.infer<typeof messageSchema>

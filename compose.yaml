@@ -44,6 +44,7 @@ services:
     command: ["bun", "--bun", "vite", "--host", "0.0.0.0", "--port", "5173", "--strictPort"]
     environment:
       SLOWPOKER_API_TARGET: http://api:3001
+      VITE_GIPHY_API_KEY: ${VITE_GIPHY_API_KEY:-}
     ports:
       - "127.0.0.1:5173:5173"
     depends_on:
