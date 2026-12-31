@@ -678,8 +678,8 @@ test("room chat is private, ordered across concurrent sends, bounded and indepen
   expect((await sync(3)).messages).toEqual([])
 
   await database.db.execute(sql`
-    insert into room_messages (room_id, version, player_id, content)
-    select ${room.id}, n, ${alice}, jsonb_build_object('type', 'text', 'text', 'Message ' || n) from generate_series(4, 100) n
+    insert into room_messages (room_id, version, player_id, text)
+    select ${room.id}, n, ${alice}, 'Message ' || n from generate_series(4, 100) n
   `)
   await database.db.execute(sql`update rooms set chat_version = 100 where id = ${room.id}`)
   await json(await send(bob, { type: "text", text: "Next" }), 201)
@@ -773,4 +773,31 @@ test("a timeout also executes pending decisions, settling the hand once", async 
     expect(game.actions.map(({ automatic }) => automatic)).toEqual([false, true])
   }
   expect((await database.db.execute(sql`select * from game_results where game_id = ${gameId}`)).rows).toHaveLength(3)
+})
+
+test("room chat validates rich messages and preserves text for existing clients", async () => {
+  const alice = await createPlayer()
+  const room = await json<RoomView>(await request("/rooms", alice, settings), 201)
+  const path = `/rooms/${room.id}`
+  const sticker = { type: "sticker", caption: "Nice hand!", face: "🐟", color: "mint" }
+  const gif = { type: "gif", id: "abc123" }
+  const post = (content: unknown) => request(`${path}/messages`, alice, content)
+  expect((await request(`${path}/messages`, outsider, gif)).status).toBe(404)
+  for (const invalid of [
+    { text: "x".repeat(241) }, { text: "two\nlines" },
+    { ...gif, id: "https://example.com/1.gif" }, { ...gif, playerId: outsider },
+    { ...sticker, face: "<img>" }, { ...sticker, color: "unknown" }, { ...sticker, caption: "" },
+    { ...sticker, caption: "x".repeat(21) }, { ...sticker, caption: "\ud800" },
+  ]) expect((await post(invalid)).status).toBe(400)
+  const old = await json<RoomMessage>(await post({ text: "Hi 👑" }), 201)
+  const linked = await json<RoomMessage>(await post(gif), 201)
+  const custom = await json<RoomMessage>(await post(sticker), 201)
+  expect(old).toMatchObject({ text: "Hi 👑", media: null })
+  expect(old.content).toEqual({ type: "text", text: "Hi 👑" })
+  expect(linked).toMatchObject({ text: "https://giphy.com/gifs/abc123", media: gif })
+  expect(custom).toMatchObject({ text: "🐟 Nice hand!", media: sticker })
+  const sync = await json<RoomSync>(await request(`${path}/sync?after=1`, alice, {}))
+  expect(sync.messages).toEqual([linked, custom])
+  const long = { type: "text", text: "x".repeat(400) }
+  expect(await json<RoomMessage>(await post(long), 201)).toMatchObject({ content: long, text: long.text })
 })

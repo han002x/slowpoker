@@ -40,7 +40,7 @@ export const stickerFaces = ["😎", "🤯", "🥶", "🤡", "🐟", "🦈", "�
 export const giphyIdSchema = z.string().regex(/^[a-zA-Z0-9]{1,64}$/, "Invalid GIPHY ID")
 const messageText = (limit: number) => z.string().trim().min(1).max(limit)
   .regex(/^[^\u0000\ud800-\udfff]+$/u, "Invalid characters")
-export const messageSchema = z.discriminatedUnion("type", [
+const typedMessageSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("text"), text: messageText(chatTextLimit) }),
   z.strictObject({ type: z.literal("gif"), id: giphyIdSchema }),
   z.strictObject({
@@ -48,6 +48,11 @@ export const messageSchema = z.discriminatedUnion("type", [
     caption: messageText(stickerCaptionLimit),
   }),
 ])
+const legacyTextMessageSchema = z.object({
+  type: z.undefined().optional(),
+  text: messageText(240).regex(/^[^\u0000-\u001f\u007f]+$/u, "Enter a single line of text"),
+}).transform(({ text }) => ({ type: "text" as const, text }))
+export const messageSchema = z.union([typedMessageSchema, legacyTextMessageSchema])
 export const chatCursorSchema = z.coerce.number().int().min(0).max(2_147_483_647).default(0)
 export const joinSchema = z.object({ code: roomCodeSchema })
 export const profileSchema = z.object({
@@ -79,4 +84,5 @@ export const historyQuerySchema = z.object({ before: z.coerce.number().int().pos
 
 export type RoomSettings = z.infer<typeof roomSettingsSchema>
 export type ProfileInput = z.infer<typeof profileSchema>
-export type MessageContent = z.infer<typeof messageSchema>
+export type MessageContent = z.infer<typeof typedMessageSchema>
+export type MessageMedia = Exclude<MessageContent, { type: "text" }>

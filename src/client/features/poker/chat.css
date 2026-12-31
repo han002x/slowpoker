@@ -44,6 +44,7 @@
   outline-offset: -2px;
 }
 .chat-thread article { display: flex; gap: 9px; align-items: flex-start; overflow-wrap: anywhere; }
+.chat-thread article > div { min-width: 0; }
 .chat-thread article + article { margin-top: 16px; }
 .chat-thread .avatar { width: 29px; height: 29px; flex: none; font-size: .74rem; }
 .chat-author { display: flex; gap: 7px; align-items: baseline; font-size: .76rem; margin-bottom: 2px; color: var(--positive); }
@@ -130,10 +131,10 @@
 .chat-compose input { flex: 1; min-width: 0; outline: none; font-size: .85rem; height: 36px; }
 .chat-compose input::placeholder { color: var(--muted); }
 .chat-compose .button { width: 36px; min-height: 36px; padding: 0; }
-.chat-overlay { background: #0007; }
+.dialog-overlay.chat-overlay { background: #0007; z-index: 9; }
 .chat-drawer {
   position: fixed;
-  z-index: 11;
+  z-index: 10;
   bottom: 0;
   left: 50%;
   transform: translateX(-50%);

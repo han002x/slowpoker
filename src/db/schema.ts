@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm"
 import { bigint, boolean, doublePrecision, foreignKey, integer, jsonb, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core"
 import type { AnyPgColumn } from "drizzle-orm/pg-core"
 import type { GameState, PlayerAction, PreTurnAction, Street } from "../game/types"
-import type { MessageContent, ProfileInput, RoomSettings } from "../shared/schemas"
+import type { MessageMedia, ProfileInput, RoomSettings } from "../shared/schemas"
 
 export const profiles = pgTable("profiles", {
   id: uuid().primaryKey(),
@@ -57,7 +57,8 @@ export const roomMessages = pgTable("room_messages", {
   roomId: uuid("room_id").notNull(),
   version: integer().notNull(),
   playerId: uuid("player_id").notNull(),
-  content: jsonb().$type<MessageContent>().notNull(),
+  text: text().notNull(),
+  media: jsonb().$type<MessageMedia>(),
   sentAt: timestamp("sent_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
 }, (table) => [
   primaryKey({ columns: [table.roomId, table.version] }),

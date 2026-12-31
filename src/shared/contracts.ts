@@ -1,5 +1,5 @@
 import type { Card, GameEvent, GamePhase, HandResult, LegalActions, PreTurnAction, PreTurnOptions, RunoutInfo } from "../game/types"
-import type { MessageContent, ProfileInput, RoomSettings } from "./schemas"
+import type { MessageContent, MessageMedia, ProfileInput, RoomSettings } from "./schemas"
 
 interface PlayerSummary extends ProfileInput { id: string }
 export interface Profile extends PlayerSummary { publicId: string }
@@ -16,6 +16,8 @@ export interface RoomView extends RoomSettings {
 export interface RoomMessage {
   version: number
   playerId: string
+  text: string
+  media: MessageMedia | null
   content: MessageContent
   sentAt: string
 }
