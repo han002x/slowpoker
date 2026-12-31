@@ -2,7 +2,7 @@ import { ArrowRight, CirclePlus, Coins, KeyRound, Layers, LockKeyhole, UsersRoun
 import { useEffect, useState } from "react"
 import type { FormEvent } from "react"
 import { turnMs } from "../../../game/clocks"
-import { maxHandTimeSeconds, roomCodeSchema, roomSettingsSchema } from "../../../shared/schemas"
+import { defaultTimebank, maxHandTimeSeconds, maxTimebank, roomCodeSchema, roomSettingsSchema } from "../../../shared/schemas"
 import type { RoomSummary, RoomView } from "../../../shared/contracts"
 import { Button, Dialog, ErrorText, Input } from "../../components/ui"
 import { api, formatError } from "../../lib/api"
@@ -18,6 +18,7 @@ const tableStatus: Record<RoomSummary["status"], string> = {
 export default function Lobby({ publicId, invite }: { publicId: string; invite?: string }) {
   const [create, setCreate] = useState(false)
   const [tournament, setTournament] = useState(false)
+  const [timebank, setTimebank] = useState(false)
   const [code, setCode] = useState(invite ?? "")
   const [pending, setPending] = useState<"join" | "create" | null>(null)
   const [error, setError] = useState("")
@@ -64,6 +65,10 @@ export default function Lobby({ publicId, invite }: { publicId: string; invite?:
       blindInterval: tournament ? Number(form.get("blindInterval")) : undefined,
       idleMode: form.has("idleMode"),
       handTimeSeconds: handTime ? Number(handTime) : null,
+      timebank: timebank ? {
+        uses: Number(form.get("timebankUses")),
+        seconds: Number(form.get("timebankSeconds")),
+      } : null,
     })
     if (!parsed.success) {
       setError(parsed.error.issues[0].message)
@@ -190,13 +195,25 @@ export default function Lobby({ publicId, invite }: { publicId: string; invite?:
         </div>}
         <div>
           <label>Player time per hand (seconds)
-            <Input name="handTimeSeconds" type="number" min={1} max={maxHandTimeSeconds}
+            <Input name="handTimeSeconds" type="number" min={1} max={maxHandTimeSeconds} disabled={timebank}
               aria-describedby="hand-time-note" />
           </label>
           <p id="hand-time-note" className="mode-note">
             Each player’s clock runs on their turns and resets each hand. Leave blank for {turnMs / 1000} seconds per turn.
           </p>
         </div>
+        <label className="idle-option">
+          <input type="checkbox" checked={timebank} onChange={(event) => setTimebank(event.target.checked)} />
+          <span>Timebank<small>Give each player a limited number of turn extensions per game.</small></span>
+        </label>
+        {timebank && <div className="field-row">
+          <label>Extensions per player
+            <Input name="timebankUses" type="number" min={1} max={maxTimebank.uses} defaultValue={defaultTimebank.uses} required />
+          </label>
+          <label>Seconds per extension
+            <Input name="timebankSeconds" type="number" min={1} max={maxTimebank.seconds} defaultValue={defaultTimebank.seconds} required />
+          </label>
+        </div>}
         <label className="idle-option">
           <input type="checkbox" name="idleMode" />
           <span>Idle mode<small>Pause the clocks when the player whose turn it is leaves the table or switches tabs.</small></span>

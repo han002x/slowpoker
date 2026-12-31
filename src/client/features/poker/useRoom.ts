@@ -145,6 +145,16 @@ export function useRoom(roomId: string) {
     }
   }, [game, members])
 
+  async function updateGame(path: string, body: unknown) {
+    try {
+      const next = await api<GameView>(path, { method: "POST", body })
+      controls.current?.applyGame(next)
+    } catch (error) {
+      await controls.current?.refresh("game")
+      throw error
+    }
+  }
+
   return {
     room, game: tableGame, error, connection, online,
     refresh: () => controls.current?.refresh("room"),
@@ -152,16 +162,11 @@ export function useRoom(roomId: string) {
       await api(`/rooms/${roomId}/start`, { method: "POST" })
       await controls.current?.refresh("room")
     },
-    async submit(game: GameView, action: PlayerAction) {
-      try {
-        const next = await api<GameView>(`/games/${game.id}/actions`, {
-          method: "POST", body: { id: crypto.randomUUID(), version: game.version, action },
-        })
-        controls.current?.applyGame(next)
-      } catch (error) {
-        await controls.current?.refresh("game")
-        throw error
-      }
+    submit(game: GameView, action: PlayerAction) {
+      return updateGame(`/games/${game.id}/actions`, { id: crypto.randomUUID(), version: game.version, action })
+    },
+    extendTurn(game: GameView) {
+      return updateGame(`/games/${game.id}/timebank`, { version: game.version })
     },
   }
 }

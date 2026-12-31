@@ -29,10 +29,12 @@ async function roomSnapshot(db: Database, roomId: string, playerId: string): Pro
   if (!rows.length) fail(404, "Room not found")
   const {
     id, code, hostId, name, startingChips, smallBlind, bigBlind, capacity, blindMode, blindInterval, idleMode, handTimeSeconds,
+    timebank,
   } = rows[0].room
   return {
     room: {
       id, code, hostId, name, startingChips, smallBlind, bigBlind, capacity, blindMode, blindInterval, idleMode, handTimeSeconds,
+      timebank,
       members: rows.map((row) => row.member), game: rows[0].game,
     },
     version: rows[0].version,

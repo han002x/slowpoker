@@ -20,6 +20,8 @@ Choose **Fixed blinds** or **Tournament** when creating the room. In a tournamen
 
 **Player time per hand** gives each player their own time budget, from 1 to 600 seconds. Time is spent only on their turns, and the budget refills with each new hand. Leave the field blank to give players 45 seconds on every turn. When a player runs out of time, the game checks if possible and folds otherwise.
 
+**Timebank** is an optional setting for the 45-second turn clock. By default, each player gets three 20-second extensions per game. Use the Timebank button before the turn expires to spend one extension. Players can use one extension per turn, and unused extensions carry over between hands.
+
 **Idle mode** works with either format. If the acting player leaves, disconnects, or switches tabs, the server pauses their decision and any timed blind level after 10 seconds without contact. The clocks resume from the last confirmed time when the same player returns. A missing player can hold the game until the room expires. Without idle mode, turns expire even while players are away.
 
 **Action history** groups decisions by hand, with the newest hand and most recent actions first. Each entry shows the betting round, player, action, and any timeout. Calls and all-ins show chips added on that action. Raises show the total raised to. Use **Older** to browse earlier decisions in the game and **Latest** to return to live updates.

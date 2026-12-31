@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { legalActions } from "../src/game/betting"
 import { nextClockCheck } from "../src/game/clocks"
 import { shuffledDeck } from "../src/game/deck"
-import { act, deal, runoutDurationMs, showdownMs, tick, turnMs } from "../src/game/engine"
+import { act, deal, runoutDurationMs, showdownMs, tick, turnMs, useTimebank } from "../src/game/engine"
 import { computeAllInEquity, encodeCard, scoreSeven } from "../src/game/equity"
 import { compareRanks, evaluate } from "../src/game/evaluator"
 import { settlePots } from "../src/game/pots"
@@ -145,6 +145,44 @@ test("seeded tables conserve chips on every transition across different table si
     expect(state.players.reduce((sum, player) => sum + player.stack, 0)).toBe(total)
     expect(state.result?.players.reduce((sum, player) => sum + player.net, 0)).toBe(0)
   }
+})
+
+describe("timebank", () => {
+  const rules = { ...blinds, timebank: { uses: 1, seconds: 20 } }
+
+  test("extends one decision and carries each player's balance into the next hand", () => {
+    const start = deal(seats(100, 100), rules, 0, fixed)
+    expect(() => useTimebank(start, "1", 1)).toThrow("not your turn")
+    expect(() => useTimebank(start, "0", turnMs)).toThrow("expired")
+    const extended = useTimebank(start, "0", turnMs - 1)
+    expect(extended.deadline).toBe(turnMs + 20_000)
+    expect(start.players[0].timebankLeft).toBe(1)
+    const called = act(extended, "0", { type: "call" }, turnMs).state
+    expect(called.deadline).toBe(2 * turnMs)
+    expect(called.timebankActive).toBeUndefined()
+
+    const checked = act(called, "1", { type: "check" }, turnMs + 1).state
+    const checkedFlop = act(checked, "1", { type: "check" }, turnMs + 2).state
+    expect(() => useTimebank(checkedFlop, "0", turnMs + 3)).toThrow("No timebank uses left")
+    const ended = act(checkedFlop, "0", { type: "fold" }, turnMs + 4).state
+    const next = tick(ended, ended.deadline!, fixed).state
+    expect(next.players.map((player) => player.timebankLeft)).toEqual([0, 1])
+    expect(deal(next.players, rules, 0, fixed).players.map((player) => player.timebankLeft)).toEqual([1, 1])
+  })
+
+  test("idle mode pauses and resumes an extended clock without consuming another use", () => {
+    const start = deal(seats(100, 100), { ...rules, idleMode: true }, 0, fixed)
+    const extended = useTimebank(start, "0", 1_000)
+    expect(extended.deadline).toBe(66_000)
+    const confirmed = tick(extended, 5_000, fixed, "0").state
+    const paused = tick(confirmed, 15_000, fixed, "1").state
+    expect(paused.deadline).toBeNull()
+    expect(paused.idle?.remainingMs).toBe(61_000)
+    const resumed = tick(paused, 30_000, fixed, "0").state
+    expect(resumed.deadline).toBe(91_000)
+    expect(resumed.timebankActive).toBe(true)
+    expect(resumed.players[0].timebankLeft).toBe(0)
+  })
 })
 
 describe("tournament and idle clocks", () => {
