@@ -1,11 +1,16 @@
 import * as Dialog from "@radix-ui/react-dialog"
-import { ArrowUp, MessagesSquare, X } from "lucide-react"
+import { ArrowUp, MessagesSquare, Smile, Sticker, X } from "lucide-react"
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 import type { Member, RoomMessage } from "../../../shared/contracts"
-import { maxMessageLength } from "../../../shared/schemas"
-import { Avatar, Button, ErrorText } from "../../components/ui"
+import type { MessageContent } from "../../../shared/schemas"
+import { maxMessageLength, stickerFaces } from "../../../shared/schemas"
+import { Avatar, Button, Dialog as PickerDialog, ErrorText } from "../../components/ui"
 import { formatError } from "../../lib/api"
+import { GifPicker, SharedGif } from "./GifPicker"
+import { ChatSticker, StickerMaker } from "./StickerMaker"
 
+const emoji = ["😂", "🤣", "😍", "😭", "😅", "😬", "👍", "👏", "🙌", "🤝", "🙏", "💪", "❤️", "💯", "👀", "🎉",
+  "♠️", "♥️", "♦️", "♣️", ...stickerFaces]
 const time = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" })
 
 export function useUnreadMessages(roomId: string, playerId: string, messages: RoomMessage[], open: boolean) {
@@ -52,12 +57,16 @@ export function RoomChat({ open, drawer, yourTurn, members, playerId, messages, 
   members: Member[]
   playerId: string
   messages: RoomMessage[]
-  send: (text: string) => Promise<void>
+  send: (content: MessageContent) => Promise<void>
   presence: React.ReactNode
 }) {
   const [draft, setDraft] = useState("")
   const [pending, setPending] = useState(false)
   const [error, setError] = useState("")
+  const [picker, setPicker] = useState<"emoji" | "gif" | "sticker" | null>(null)
+  const input = useRef<HTMLInputElement>(null)
+  const swipeStart = useRef(0)
+  const close = useRef<HTMLButtonElement>(null)
   const thread = useRef<HTMLDivElement>(null)
   const follow = useRef(true)
   const attachLog = useCallback((log: HTMLDivElement | null) => {
@@ -70,16 +79,17 @@ export function RoomChat({ open, drawer, yourTurn, members, playerId, messages, 
   useLayoutEffect(() => {
     const log = thread.current
     if (log && follow.current) log.scrollTop = log.scrollHeight
-  }, [latest])
+  }, [latest, picker])
 
-  async function submit() {
-    if (!draft.trim() || pending) return
+  async function submit(content: MessageContent) {
+    if (pending) return
     setPending(true)
     setError("")
     try {
       follow.current = true
-      await send(draft.trim())
-      setDraft("")
+      await send(content)
+      if (content.type === "text") setDraft("")
+      setPicker(null)
     } catch (error) {
       setError(formatError(error))
     } finally {
@@ -87,13 +97,32 @@ export function RoomChat({ open, drawer, yourTurn, members, playerId, messages, 
     }
   }
 
+  function insertEmoji(value: string) {
+    const field = input.current!
+    const start = field.selectionStart ?? draft.length
+    const next = draft.slice(0, start) + value + draft.slice(field.selectionEnd ?? start)
+    if (next.length > maxMessageLength) return
+    setDraft(next)
+    field.focus()
+    requestAnimationFrame(() => field.setSelectionRange(start + value.length, start + value.length))
+  }
+
+  const modal = picker === "gif" || picker === "sticker"
   if (!open) return null
   const content = <>
-    <div className="chat-heading">
+    <div className="chat-heading"
+      onPointerDown={(event) => {
+        if (!drawer || !event.isPrimary || close.current?.contains(event.target as Node)) return
+        swipeStart.current = event.clientY
+        event.currentTarget.setPointerCapture(event.pointerId)
+      }}
+      onPointerUp={(event) => {
+        if (event.currentTarget.hasPointerCapture(event.pointerId) && event.clientY - swipeStart.current > 50) close.current?.click()
+      }}>
       <MessagesSquare size={17} />
       {drawer ? <Dialog.Title>Room chat</Dialog.Title> : <h2>Room chat</h2>}
       {presence}
-      {drawer && <Dialog.Close className="icon-button" aria-label="Close chat"><X size={18} /></Dialog.Close>}
+      {drawer && <Dialog.Close ref={close} className="icon-button" aria-label="Close chat"><X size={18} /></Dialog.Close>}
     </div>
     {drawer && yourTurn && <Dialog.Close className="chat-turn">Your turn · Back to table</Dialog.Close>}
     <div className="chat-thread" ref={attachLog} role="log" aria-label="Room messages" tabIndex={0}
@@ -108,17 +137,37 @@ export function RoomChat({ open, drawer, yourTurn, members, playerId, messages, 
             <div className="chat-author"><strong>{own ? "You" : member?.name ?? "Player"}</strong>
               <time dateTime={message.sentAt}>{time.format(new Date(message.sentAt))}</time>
             </div>
-            <p dir="auto">{message.text}</p>
+            {message.media?.type === "gif" ? <SharedGif id={message.media.id} />
+              : message.media?.type === "sticker" ? <ChatSticker sticker={message.media} />
+              : <p dir="auto">{message.text}</p>}
           </div>
         </article>
       })}
     </div>
-    <ErrorText>{error}</ErrorText>
-    <form className="chat-compose" onSubmit={(event) => { event.preventDefault(); void submit() }}>
-      <input value={draft} onChange={(event) => setDraft(event.target.value)} readOnly={pending} maxLength={maxMessageLength}
+    {!modal && <ErrorText>{error}</ErrorText>}
+    {picker === "emoji" && <div className="chat-emoji" role="group" aria-label="Emojis">
+      {emoji.map((value) => <button key={value} disabled={pending} onClick={() => insertEmoji(value)}>{value}</button>)}
+    </div>}
+    <div className="chat-tools">
+      <Button variant="ghost" aria-label="Emojis" aria-pressed={picker === "emoji"}
+        onClick={() => setPicker(picker === "emoji" ? null : "emoji")}><Smile size={19} /></Button>
+      <Button variant="ghost" disabled={pending} aria-label="GIPHY GIFs" onClick={() => setPicker("gif")}>GIF</Button>
+      <Button variant="ghost" disabled={pending} aria-label="Custom stickers" onClick={() => setPicker("sticker")}><Sticker size={19} /></Button>
+    </div>
+    <form className="chat-compose" onSubmit={(event) => {
+      event.preventDefault()
+      if (draft.trim()) void submit({ type: "text", text: draft })
+    }}>
+      <input ref={input} value={draft} onChange={(event) => setDraft(event.target.value)} readOnly={pending} maxLength={maxMessageLength}
         aria-label="Message room" placeholder="Message room…" autoComplete="off" />
       <Button type="submit" aria-label="Send message" disabled={pending || !draft.trim()}><ArrowUp size={19} /></Button>
     </form>
+    <PickerDialog open={modal} onOpenChange={() => { setPicker(null); setError("") }}
+      title={picker === "gif" ? "Send a GIF" : "Custom stickers"}
+      description={picker === "gif" ? "Choose a GIF from GIPHY for the table." : "Make a sticker or send one from this room."}>
+      {picker === "gif" ? <GifPicker busy={pending} send={submit} /> : <StickerMaker messages={messages} busy={pending} send={submit} />}
+      <ErrorText>{error}</ErrorText>
+    </PickerDialog>
   </>
 
   if (!drawer) return <section className="surface room-chat" aria-label="Room chat">{content}</section>
