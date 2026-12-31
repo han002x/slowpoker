@@ -4,7 +4,7 @@ import { createApp } from "../src/server/app"
 import { runoutDurationMs, showdownMs, turnMs } from "../src/game/engine"
 import type { PlayerAction } from "../src/game/types"
 import { calculateTournamentRating, gameScoreDelta } from "../src/game/rating"
-import type { ActionHistory, GameView, PlayerStats, Profile, RoomSummary, RoomSync, RoomView, Standing, TournamentStanding } from "../src/shared/contracts"
+import type { ActionHistory, GameView, PlayerStats, Profile, RoomMessage, RoomSummary, RoomSync, RoomView, Standing, TournamentStanding } from "../src/shared/contracts"
 import { testDatabase } from "./support/database"
 
 let database: Awaited<ReturnType<typeof testDatabase>>
@@ -529,4 +529,55 @@ test("tournament leaderboards score completed tournament games, ignore fixed roo
   expect(archivedWinner!.gamesPlayed).toBe(1)
   expect(archivedWinner!.wins).toBe(1)
   expect(archivedWinner!.rating).toBeCloseTo(roomBoard.standings[0].rating, 6)
+})
+
+test("chat is private, ordered per room, validated and independent of game versions", async () => {
+  const owner = await createPlayer()
+  const room = await json<RoomView>(await request("/rooms", owner, settings), 201)
+  const other = await json<RoomView>(await request("/rooms", owner, settings), 201)
+  const path = `/rooms/${room.id}/messages`
+  const text = { type: "text", text: "  Nice hand 🃏  " }
+  const sticker = { type: "sticker", caption: "So close!", face: "🐟", color: "mint" }
+  const gif = { type: "gif", id: "abc123" }
+  expect((await request(path, "invalid")).status).toBe(401)
+  expect((await request(path, outsider)).status).toBe(404)
+  expect((await request(path, outsider, text)).status).toBe(404)
+  for (const invalid of [
+    { ...text, playerId: outsider }, { ...text, text: " " }, { ...text, text: "x".repeat(401) },
+    { ...text, text: "x\0" }, { ...text, text: "\ud800" }, { ...gif, id: "https://example.org/1.gif" },
+    { ...sticker, face: "<img>" }, { ...sticker, color: "unknown" }, { ...sticker, caption: "" },
+  ]) expect((await request(path, owner, invalid)).status).toBe(400)
+  expect((await request(path + "?after=-1", owner)).status).toBe(400)
+  expect(await json(await request(path, owner, text), 201)).toEqual({ version: 1 })
+  await json(await request("/rooms/join", guest, { code: room.code }))
+  const { gameId } = await json<{ gameId: string }>(await request(`/rooms/${room.id}/start`, owner, {}), 201)
+  const game = await json<GameView>(await request(`/games/${gameId}`, owner))
+  const sent = await Promise.all([request(path, owner, sticker), request(path, guest, gif)])
+  expect(sent.map((response) => response.status)).toEqual([201, 201])
+  const messages = await json<RoomMessage[]>(await request(path, guest))
+  expect(messages.map(({ version }) => version)).toEqual([1, 2, 3])
+  expect(messages[0]).toMatchObject({ playerId: owner, content: { type: "text", text: "Nice hand 🃏" } })
+  expect(messages).toContainEqual(expect.objectContaining({ playerId: guest, content: gif }))
+  expect(messages).toContainEqual(expect.objectContaining({ playerId: owner, content: sticker }))
+  expect(await json(await request(path + "?after=1", owner))).toEqual(messages.slice(1))
+  expect(await json(await request(`/rooms/${other.id}/messages`, owner))).toEqual([])
+  expect(await json(await request(`/rooms/${room.id}/sync`, guest, {}))).toMatchObject({
+    version: game.version, room: { chatVersion: 3 },
+  })
+})
+
+test("chat trims older messages and expires with the room", async () => {
+  const owner = await createPlayer()
+  const room = await json<RoomView>(await request("/rooms", owner, settings), 201)
+  const path = `/rooms/${room.id}/messages`
+  await database.db.execute(sql`update rooms set chat_version = 100 where id = ${room.id}`)
+  await database.db.execute(sql`insert into room_messages (room_id, version, player_id, content)
+    select ${room.id}, n, ${owner}, '{"type":"text","text":"history"}' from generate_series(1,100) as n`)
+  await json(await request(path, owner, { type: "text", text: "new" }), 201)
+  const messages = await json<RoomMessage[]>(await request(path, owner))
+  expect(messages).toHaveLength(100)
+  expect(messages[0].version).toBe(2)
+  expect(messages.at(-1)?.version).toBe(101)
+  await database.db.execute(sql`delete from rooms where id = ${room.id}`)
+  expect((await database.db.execute(sql`select * from room_messages where room_id = ${room.id}`)).rows).toEqual([])
 })

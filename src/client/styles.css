@@ -1706,6 +1706,7 @@ td small { display: block; color: var(--muted); font-size: .72rem; }
 .back-to-lobby { display: none; }
 .room-tabs { display: flex; gap: 2px; align-items: center; justify-content: space-between; }
 .room-tabs .button { padding-inline: 5px; gap: 4px; font-size: .76rem; min-height: 44px; }
+.room-playing .room-tabs .button { flex: 1; flex-direction: column; padding: 4px 1px; white-space: nowrap; }
 .room-tabs [aria-pressed=true] { background: var(--selected); color: var(--accent); }
 .room-sidebar [hidden] { display: none; }
 .history-slot { min-width: 0; min-height: 0; }
@@ -2065,14 +2066,13 @@ td small { display: block; color: var(--muted); font-size: .72rem; }
   .result-note { margin: 0; }
   .room-sidebar {
     display: grid;
-    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr);
     align-items: start;
     min-height: 0;
     gap: 10px;
   }
-  .room-sidebar:has(.history-slot) { grid-template-rows: minmax(0, 1fr) auto minmax(0, .85fr); }
-  .room-playing .room-sidebar:has(.history-slot) { grid-template-rows: auto minmax(0, 1fr); }
-  .room-playing .room-tabs .button { flex-direction: column; flex: 1; }
+  .room-playing .room-sidebar, .room-sidebar:has(.chat-panel:not([hidden])) { grid-template-rows: auto minmax(0, 1fr); }
+  .room-page:not(.room-playing) .room-sidebar:has(.history-slot:not([hidden])) { grid-template-rows: auto minmax(0, 1fr) auto minmax(0, .85fr); }
   .history-slot { height: 100%; }
   .history-slot .history-panel { height: 100%; }
   .room-sidebar .content-panel { padding: 11px 13px; }
@@ -2411,7 +2411,6 @@ td small { display: block; color: var(--muted); font-size: .72rem; }
   .controls-active .btn-3d { min-height: 48px; }
   .controls-active .action-buttons:has(:nth-child(3)) { grid-template-columns: .85fr 1.3fr 1.1fr; }
   .controls-active .countdown-meter { display: none; }
-  .room-tabs .button { padding-inline: 8px; }
   .room-playing .history-panel { padding-block: 8px; }
   .room-playing .history-panel h2 { display: none; }
   .room-playing .history-actions { margin-top: 0; }

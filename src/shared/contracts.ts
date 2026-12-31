@@ -1,15 +1,23 @@
 import type { Card, GameEvent, GamePhase, HandResult, LegalActions, RunoutInfo } from "../game/types"
-import type { ProfileInput, RoomSettings } from "./schemas"
+import type { MessageContent, ProfileInput, RoomSettings } from "./schemas"
 
 interface PlayerSummary extends ProfileInput { id: string }
 export interface Profile extends PlayerSummary { publicId: string }
 export interface Member extends PlayerSummary { seat: number }
 export interface RoomView extends RoomSettings {
   id: string
+  chatVersion: number
   code: string
   hostId: string
   members: Member[]
   game: { id: string; status: "playing" | "completed" } | null
+}
+
+export interface RoomMessage {
+  version: number
+  playerId: string
+  sentAt: string
+  content: MessageContent
 }
 
 export interface RoomSync {

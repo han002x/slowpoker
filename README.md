@@ -24,6 +24,14 @@ Choose **Fixed blinds** or **Tournament** when creating the room. In a tournamen
 
 **Action history** groups decisions by hand, with the newest hand and most recent actions first. Each entry shows the betting round, player, action, and any timeout. Calls and all-ins show chips added on that action. Raises show the total raised to. Use **Older** to browse earlier decisions in the game and **Latest** to return to live updates.
 
+## Room chat
+
+Open **Chat** at the table before, during or after a game. Type a message, add emojis, or choose **Custom stickers** to combine a face, color and caption. Anyone at the table can resend a recent sticker. The dot on **Chat** signals new messages while the panel is closed.
+
+The latest 100 messages are visible to all room members, including players who join later. They expire with the room. Each player can send up to 30 messages per minute. Text is limited to 400 characters and sticker captions to 20.
+
+**GIF** accepts a GIF page or media link from GIPHY. To enable trending GIFs and search, set `VITE_GIPHY_API_KEY` to a [GIPHY web API key](https://developers.giphy.com/docs/api/) before running Vite or building for deployment. Use `.env.local` for host development or the environment of Docker Compose for containers. This value is public in the browser bundle. Search terms and media requests go directly to GIPHY. Chat stores only the GIF ID.
+
 ## Run locally
 
 Start Vite, the Hono API, and PostgreSQL 17 with Docker Compose. Compose applies the database migrations before starting the API.

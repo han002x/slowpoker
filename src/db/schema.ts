@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm"
 import { bigint, boolean, doublePrecision, foreignKey, integer, jsonb, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core"
 import type { AnyPgColumn } from "drizzle-orm/pg-core"
 import type { GameState, PlayerAction, Street } from "../game/types"
-import type { ProfileInput, RoomSettings } from "../shared/schemas"
+import type { MessageContent, ProfileInput, RoomSettings } from "../shared/schemas"
 
 export const profiles = pgTable("profiles", {
   id: uuid().primaryKey(),
@@ -41,6 +41,7 @@ export const rooms = pgTable("rooms", {
   blindInterval: integer("blind_interval").notNull().default(10),
   idleMode: boolean("idle_mode").notNull().default(false),
   handTimeSeconds: integer("hand_time_seconds"),
+  chatVersion: integer("chat_version").notNull().default(0),
   currentGameId: uuid("current_game_id").references((): AnyPgColumn => games.id),
 })
 
@@ -50,6 +51,19 @@ export const roomMembers = pgTable("room_members", {
   seat: integer().notNull(),
   lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
 }, (table) => [primaryKey({ columns: [table.roomId, table.playerId] })])
+
+export const roomMessages = pgTable("room_messages", {
+  roomId: uuid("room_id").notNull(),
+  version: integer().notNull(),
+  playerId: uuid("player_id").notNull(),
+  content: jsonb().$type<MessageContent>().notNull(),
+  sentAt: timestamp("sent_at", { withTimezone: true, mode: "string" }).default(sql`statement_timestamp()`).notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.roomId, table.version] }),
+  foreignKey({
+    columns: [table.roomId, table.playerId], foreignColumns: [roomMembers.roomId, roomMembers.playerId],
+  }).onDelete("cascade"),
+])
 
 export const games = pgTable("games", {
   id: uuid().defaultRandom().primaryKey(),
