@@ -28,6 +28,8 @@ Leave **Player time per turn** blank for **unlimited** player time. Players neve
 
 **Room chat** is available before, during and after a game. Open Chat in the room header or the desktop sidebar during play. On mobile, tap the chat icon to open the bottom drawer. Your turn clock keeps running while you chat. The unread count is local to this browser tab. All seated players, including new arrivals, can see the latest 100 messages. Messages are limited to 240 characters and 30 sends per minute per player, and expire with the room.
 
+**Pre-turn actions** let you queue one private decision while another player acts. **Check / Fold** checks if possible and otherwise folds. **Call Any** checks if possible and otherwise calls up to your entire stack. **Raise** queues an opening raise to the amount shown. A bet or raise ahead clears that selection. Use the inline controls on desktop or confirm the amount in the mobile sheet. Tap the selected button again or choose **Undo** before your turn. The server plays your saved decision even if you close the tab. Each choice expires after one action or at the end of the betting round.
+
 **Action history** groups decisions by hand, with the newest hand and most recent actions first. Each entry shows the betting round, player, action, and any timeout. Calls and all-ins show chips added on that action. Raises show the total raised to. Use **Older** to browse earlier decisions in the game and **Latest** to return to live updates.
 
 ## Run locally

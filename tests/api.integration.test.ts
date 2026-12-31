@@ -641,3 +641,87 @@ test("room chat is private, ordered across concurrent sends, bounded and indepen
   await database.db.execute(sql`delete from rooms where id = ${room.id}`)
   expect((await database.db.execute(sql`select from room_messages where room_id = ${room.id}`)).rows).toEqual([])
 })
+
+async function preTurnTable(handTimeSeconds: number | null = null) {
+  const [button, small, big] = await Promise.all([createPlayer(), createPlayer(), createPlayer()])
+  const room = await json<RoomView>(await request("/rooms", button, { ...settings, capacity: 3, handTimeSeconds }), 201)
+  for (const player of [small, big]) await json(await request("/rooms/join", player, { code: room.code }))
+  const { gameId } = await json<{ gameId: string }>(await request(`/rooms/${room.id}/start`, button, {}), 201)
+  const path = `/games/${gameId}`
+  const view = async (player: string) => json<GameView>(await request(path, player))
+  const queue = async (player: string, action: unknown, status = 200, version = 0) =>
+    json<GameView>(await app.request(`/api${path}/pre-turn`, {
+      method: "PUT",
+      headers: { Cookie: cookies.get(player)!, "Content-Type": "application/json" },
+      body: JSON.stringify({ action, version, hand: 1, phase: "preflop" }),
+    }), status)
+  const play = async (player: string, action: PlayerAction, version = 0, id = crypto.randomUUID()) =>
+    json<GameView>(await request(`${path}/actions`, player, { action, id, version }))
+  return { button, small, big, view, play, queue, room, gameId }
+}
+
+test("pre-turn selection is private, replaceable and reversible without invalidating live decisions", async () => {
+  const { button, small, big, queue, play, view, room } = await preTurnTable()
+  const call = { type: "call_any" } as const
+  await queue(outsider, call, 404)
+  await queue(button, call, 409)
+  await queue(small, { type: "fold" }, 400)
+  await queue(small, { type: "raise", amount: 11 }, 409)
+  await queue(small, { type: "check_fold" })
+  await queue(small, call)
+  expect((await view(small)).preTurn).toEqual(call)
+  expect(await view(button)).toMatchObject({ preTurn: null, preTurnOptions: null, version: 0, actions: [] })
+  expect(JSON.stringify(await view(big))).not.toContain("call_any")
+  const sync = await json<RoomSync>(await request(`/rooms/${room.id}/sync`, button, {}))
+  expect(sync.version).toBe(0)
+  expect(JSON.stringify(sync)).not.toMatch(/preTurn|call_any/)
+  await queue(small, null)
+  await queue(big, call)
+  expect(await play(button, { type: "call" })).toMatchObject({ actor: 1, version: 1 })
+  await queue(big, null) // Undo remains valid after an intervening limp.
+  expect(await play(small, { type: "call" }, 1)).toMatchObject({ actor: 2, version: 2 })
+})
+
+test("queued actions chain once in the prior transaction and cannot leak across streets", async () => {
+  const { button, small, big, queue, play, view, gameId } = await preTurnTable()
+  await queue(small, { type: "raise", amount: 30 })
+  await queue(big, { type: "call_any" })
+  const id = crypto.randomUUID()
+  const next = await play(button, { type: "call" }, 0, id)
+  expect(next).toMatchObject({ actor: 0, version: 3, pot: 70 })
+  expect(next.actions.map(({ playerId, action, chips, automatic }) => [playerId, action, chips, automatic])).toEqual([
+    [big, { type: "call" }, 20, false], [small, { type: "raise", amount: 30 }, 25, false],
+    [button, { type: "call" }, 10, false],
+  ])
+  expect((await play(button, { type: "call" }, 0, id)).version).toBe(3)
+  await queue(small, { type: "check_fold" }, 409) // Their previous decision already executed.
+  await queue(big, { type: "call_any" }, 200, 3)
+  expect(await play(button, { type: "call" }, 3)).toMatchObject({ phase: "flop", actor: 1, version: 4 })
+  await queue(big, { type: "call_any" }, 409, 3)
+  expect((await view(big)).preTurn).toBeNull()
+  expect((await database.db.execute(sql`select * from game_pre_turns where game_id = ${gameId}`)).rows).toHaveLength(0)
+})
+
+test("a raise ahead clears a queued raise immediately and leaves the player a live turn", async () => {
+  const { button, small, big, queue, play, view } = await preTurnTable()
+  const raise = { type: "raise", amount: 100 } as const
+  await queue(big, raise)
+  await play(button, { type: "raise", amount: 20 })
+  expect(await view(big)).toMatchObject({ preTurn: null, preTurnOptions: { raise: null } })
+  await queue(big, raise, 409, 1)
+  expect(await play(small, { type: "fold" }, 1)).toMatchObject({ actor: 2, version: 2 })
+  expect((await view(big)).legal?.raise).toEqual({ min: 30, max: 1000 })
+})
+
+test("a timeout also executes pending decisions, settling the hand once", async () => {
+  const { button, small, big, queue, view, gameId } = await preTurnTable(10)
+  await queue(small, { type: "check_fold" })
+  await queue(big, { type: "call_any" })
+  now += 10_001
+  const [one, two] = await Promise.all([view(button), view(big)])
+  for (const game of [one, two]) {
+    expect(game).toMatchObject({ phase: "showdown", version: 2, preTurn: null, preTurnOptions: null })
+    expect(game.actions.map(({ automatic }) => automatic)).toEqual([false, true])
+  }
+  expect((await database.db.execute(sql`select * from game_results where game_id = ${gameId}`)).rows).toHaveLength(3)
+})

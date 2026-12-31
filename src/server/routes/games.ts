@@ -1,15 +1,15 @@
-import { and, desc, eq, lt, sql } from "drizzle-orm"
+import { and, desc, eq, gte, inArray, lt, sql } from "drizzle-orm"
 import { Hono } from "hono"
 import type { Database, Transaction } from "../../db/client"
-import { gameActions, gamePlacements, gameResults, gameStates, games, hands, roomMembers } from "../../db/schema"
-import { legalActions } from "../../game/betting"
+import { gameActions, gamePlacements, gamePreTurns, gameResults, gameStates, games, hands, roomMembers } from "../../db/schema"
+import { legalActions, preTurnOptions, resolvePreTurnAction, validPreTurn } from "../../game/betting"
 import { isClockPaused, nextClockCheck } from "../../game/clocks"
 import { secureIndex } from "../../game/deck"
 import { act, InvalidAction, tick } from "../../game/engine"
 import { resolveGamePlacements } from "../../game/rating"
 import type { GameEvent, GameState } from "../../game/types"
 import type { ActionHistory, GameView } from "../../shared/contracts"
-import { actionRequestSchema, historyQuerySchema, idSchema } from "../../shared/schemas"
+import { actionRequestSchema, historyQuerySchema, idSchema, preTurnRequestSchema } from "../../shared/schemas"
 import { body, fail, validate } from "../http"
 import type { ApiEnvironment, Dependencies } from "../http"
 import { limit } from "../middleware/auth"
@@ -87,17 +87,60 @@ async function history(db: Database, gameId: string, before: number): Promise<Ac
   return { actions: rows.slice(0, size), hasOlder: rows.length > size }
 }
 
+// The game_states lock serializes both queue edits and play. Read the queue
+// once, consume at most one entry per player and discard stale entries together.
+async function resolveQueuedPreTurns(tx: Transaction, row: Snapshot, now: number) {
+  const { gameId } = row
+  const rows = await tx.select().from(gamePreTurns).where(eq(gamePreTurns.gameId, gameId))
+  if (!rows.length) return row
+  const pending = new Map(rows.map((entry) => [entry.playerId, entry]))
+  while (pending.size && row.snapshot.actor !== null) {
+    const state = row.snapshot
+    const actor = state.players.find((player) => player.seat === state.actor)!
+    const queued = pending.get(actor.id)
+    if (!queued) break
+    pending.delete(actor.id)
+    if (queued.hand !== state.hand || queued.phase !== state.phase) break
+    const action = resolvePreTurnAction(state, actor.id, queued.action)
+    if (!action) break
+    // A preselected decision is a player action. Only timeouts are automatic in history.
+    const next = act(state, actor.id, action, now)
+    row = await saveTransition(tx, row, next.state, next.event)
+  }
+
+  const state = row.snapshot
+  const expired = rows.filter(({ playerId, hand, phase, action }) =>
+    !pending.has(playerId) || hand !== state.hand || phase !== state.phase
+    || !validPreTurn(preTurnOptions(state, playerId), action))
+  if (expired.length) {
+    await tx.delete(gamePreTurns).where(and(eq(gamePreTurns.gameId, gameId),
+      inArray(gamePreTurns.playerId, expired.map((entry) => entry.playerId))))
+  }
+  return row
+}
+
 async function view(db: Database, roomId: string, row: Snapshot, id: string, now: number): Promise<GameView> {
   const { gameId, version, snapshot: state } = row
-  const [seated, recent] = await Promise.all([members(db, roomId), history(db, gameId, version)])
+  const [seated, recent, [queued]] = await Promise.all([
+    members(db, roomId),
+    history(db, gameId, version),
+    db.select().from(gamePreTurns).where(and(eq(gamePreTurns.gameId, gameId), eq(gamePreTurns.playerId, id))),
+  ])
   const { phase, board, hand, deadline, actor, dealer, smallBlind, bigBlind, smallBlindSeat, bigBlindSeat } = state
   const legal = legalActions(state, id)
+  const options = preTurnOptions(state, id)
+  const preTurn = queued
+    && queued.hand === state.hand
+    && queued.phase === state.phase
+    && validPreTurn(options, queued.action)
+    ? queued.action
+    : null
   return {
     blindLevel: state.tournament?.level ?? null,
     clockPaused: isClockPaused(state),
     refreshAt: nextClockCheck(state, id),
     id: gameId, version, serverTime: now, phase, board, hand, deadline, actor, dealer, smallBlind,
-    bigBlind, smallBlindSeat, bigBlindSeat, ...recent, legal,
+    bigBlind, smallBlindSeat, bigBlindSeat, ...recent, legal, preTurn, preTurnOptions: options,
     pot: state.result?.pot ?? state.players.reduce((sum, player) => sum + player.committed, 0),
     result: state.result && { pot: state.result.pot, awards: state.result.awards, showdown: state.result.showdown },
     runout: state.runout ?? null,
@@ -129,7 +172,8 @@ async function resolveDeadline(tx: Transaction, row: Snapshot, now: number, view
     await tx.update(gameStates).set({ snapshot: state }).where(eq(gameStates.gameId, row.gameId))
     return { ...row, snapshot: state }
   }
-  return saveTransition(tx, row, state, event)
+  const saved = await saveTransition(tx, row, state, event)
+  return resolveQueuedPreTurns(tx, saved, now)
 }
 
 export function gameRoutes({ db, now = Date.now }: Dependencies) {
@@ -177,15 +221,55 @@ export function gameRoutes({ db, now = Date.now }: Dependencies) {
       const time = now()
       const current = await resolveDeadline(tx, locked, time, id)
       if (input.version !== current.version) return { conflict: "The game changed. Review the current table." }
+      let next
       try {
-        const { state, event } = act(current.snapshot, id, input.action, time)
-        return { row: await saveTransition(tx, current, state, event, input.id) }
+        next = act(current.snapshot, id, input.action, time)
       } catch (error) {
         if (error instanceof InvalidAction) return { conflict: error.message }
         throw error
       }
+      const saved = await saveTransition(tx, current, next.state, next.event, input.id)
+      return { row: await resolveQueuedPreTurns(tx, saved, time) }
     })
     if (!outcome.row) fail(409, outcome.conflict ?? "The game changed")
+    return context.json(await view(db, roomId, outcome.row, id, now()))
+  })
+
+  route.put("/:id/pre-turn", limit(db, "pre-turn", 120), async (context) => {
+    const gameId = validate(idSchema, context.req.param("id"))
+    const { action, version, hand, phase } = await body(context, preTurnRequestSchema)
+    const id = context.get("playerId")
+    const { roomId } = await authorizedGame(db, gameId, id)
+    const outcome = await db.transaction(async (tx) => {
+      const locked = await loadLocked(tx, gameId)
+      const time = now()
+      const current = await resolveDeadline(tx, locked, time, id)
+      // Other seats can advance while a change or Undo is in flight. Never
+      // apply it to another betting round or after this player's turn passed.
+      if (hand !== current.snapshot.hand || phase !== current.snapshot.phase || version > current.version) {
+        return { conflict: "The betting round changed." }
+      }
+      if (version < current.version) {
+        const [acted] = await tx.select({ id: gameActions.id }).from(gameActions).where(and(
+          eq(gameActions.gameId, gameId), eq(gameActions.playerId, id), gte(gameActions.version, version),
+        )).limit(1)
+        if (acted) return { conflict: "Your turn has already passed." }
+      }
+      if (action === null) {
+        await tx.delete(gamePreTurns).where(and(eq(gamePreTurns.gameId, gameId), eq(gamePreTurns.playerId, id)))
+      } else {
+        if (!validPreTurn(preTurnOptions(current.snapshot, id), action)) {
+          return { conflict: "Pre-turn action is no longer available." }
+        }
+        await tx.insert(gamePreTurns).values({ gameId, playerId: id, hand, phase, action })
+          .onConflictDoUpdate({
+            target: [gamePreTurns.gameId, gamePreTurns.playerId],
+            set: { hand, phase, action },
+          })
+      }
+      return { row: current }
+    })
+    if (!outcome.row) fail(409, outcome.conflict)
     return context.json(await view(db, roomId, outcome.row, id, now()))
   })
 

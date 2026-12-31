@@ -1,9 +1,9 @@
-import { Clock3, Minus, Plus, Sparkles } from "lucide-react"
-import { useEffect, useState } from "react"
+import { Clock3, Minus, Plus, Sparkles, X } from "lucide-react"
+import { useEffect, useRef, useState } from "react"
 import * as Dialog from "@radix-ui/react-dialog"
 import type { CSSProperties } from "react"
 import { showdownMs } from "../../../game/engine"
-import type { PlayerAction } from "../../../game/types"
+import type { PlayerAction, PreTurnAction } from "../../../game/types"
 import type { GameView } from "../../../shared/contracts"
 import { ChipStack } from "../../components/chips"
 import { Avatar, Button } from "../../components/ui"
@@ -59,6 +59,7 @@ export function Controls({
   canStartDisabled,
   onStart,
   onAction,
+  onPreTurn,
 }: {
   display: ChipDisplay
   game: GameView
@@ -70,12 +71,19 @@ export function Controls({
   canStartDisabled?: boolean
   onStart?: () => void
   onAction: (action: PlayerAction) => void
+  onPreTurn: (action: PreTurnAction | null) => void
 }) {
   const { legal, deadline, serverTime, phase } = game
   const result = runout.revealResult ? game.result : null
   const actor = game.players.find((player) => player.seat === game.actor)
   const you = playerId ? game.players.find((player) => player.id === playerId) : actor
-  const [raise, setRaise] = useState(legal?.raise?.min ?? 0)
+  const { preTurnOptions, preTurn } = game
+  const bounds = legal?.raise ?? preTurnOptions?.raise
+  const initialRaise = preTurn?.type === "raise" ? preTurn.amount : bounds?.min ?? 0
+  const [raise, setRaise] = useState(initialRaise)
+  const rangeCommitTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  useEffect(() => () => clearTimeout(rangeCommitTimer.current), [])
+  useEffect(() => { setRaise(initialRaise) }, [initialRaise, preTurn?.type])
 
   const heading = runout.active
     ? "All-in showdown"
@@ -93,7 +101,9 @@ export function Controls({
       ? "controls-result"
       : legal
         ? "controls-active"
-        : "controls-idle"
+        : preTurn
+          ? "controls-idle controls-preturn-armed"
+          : "controls-idle"
 
   const smallScreen = useCompact()
   const [sizing, setSizing] = useState(false)
@@ -106,20 +116,66 @@ export function Controls({
       : deadline !== null && <Countdown remainingMs={remainingMs}
         durationMs={phase === "showdown" ? showdownMs : (decisionTimeMs ?? showdownMs)} decision={phase !== "showdown"} />
 
-  // At the maximum, send an all-in so the history records the decision correctly.
-  const bounds = legal?.raise
   const canSize = bounds && bounds.max > bounds.min
-  const allIn = legal?.allIn && raise === bounds?.max
+  const inlinePreRaise = !smallScreen && preTurn?.type === "raise" && canSize
+  const allIn = raise === bounds?.max
   const cost = raise - (you?.streetChips ?? 0)
+
+  function selectPreTurn(next: PreTurnAction | null) {
+    clearTimeout(rangeCommitTimer.current)
+    onPreTurn(next?.type === preTurn?.type ? null : next)
+  }
+
+  function changeRaise(amount: number, immediate: boolean) {
+    setRaise(amount)
+    if (!inlinePreRaise) return
+    clearTimeout(rangeCommitTimer.current)
+    const update = () => onPreTurn({ type: "raise", amount })
+    if (immediate) update()
+    else rangeCommitTimer.current = setTimeout(update, 100)
+  }
+
   function submitRaise() {
     setSizing(false)
-    onAction(allIn ? { type: "all_in" } : { type: "raise", amount: raise })
+    if (legal) onAction(allIn ? { type: "all_in" } : { type: "raise", amount: raise })
+    else if (bounds) selectPreTurn({ type: "raise", amount: raise })
   }
+
   const confirmation = <Button className="btn-3d btn-3d-raise" disabled={busy} onClick={submitRaise}>
     {allIn ? "All in to" : "Raise to"} {display.format(raise)}
   </Button>
-  const amounts = canSize && <RaiseAmounts display={display} min={bounds.min} max={bounds.max} value={raise} onChange={setRaise}
-    pot={game.pot} blind={game.bigBlind} busy={busy} />
+  const amounts = canSize && <RaiseAmounts display={display} min={bounds.min} max={bounds.max} value={raise}
+    onChange={changeRaise} pot={game.pot} blind={game.bigBlind} busy={busy}
+    openingPresets={Boolean(preTurnOptions && phase === "preflop")} />
+  const raiseSheet = (
+    <Dialog.Root open={sizing} onOpenChange={setSizing}>
+      <Dialog.Trigger asChild>
+        {legal
+          ? <Button className="btn-3d btn-3d-raise" disabled={busy}>Raise…</Button>
+          : <PreTurnButton aria-pressed={false}>Raise…</PreTurnButton>}
+      </Dialog.Trigger>
+      <Dialog.Portal>
+        <Dialog.Overlay className="dialog-overlay raise-overlay" />
+        <Dialog.Content className="dialog-content raise-sheet">
+          <div className="controls-heading">
+            <Dialog.Title>Raise to</Dialog.Title>
+            {clock}
+            <Dialog.Close asChild><Button variant="ghost">Cancel</Button></Dialog.Close>
+          </div>
+          {amounts}
+          <Dialog.Description aria-live="polite">
+            <span>Add {display.formatWithUnit(cost)}</span>
+            {you && <span>{display.format(you.stack - cost)} left</span>}
+          </Dialog.Description>
+          {confirmation}
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  )
+  const preRaiseLabel = preTurn?.type === "raise"
+    ? `${allIn ? "All in" : "Raise"}${smallScreen ? "" : " to"} ${display.format(raise)}`
+    : bounds && !canSize ? "All in" : "Raise"
+  const centerBody = !legal && !result && !inlinePreRaise
 
   return (
     <section className={`stage-dock controls controls-3d ${consoleTone}`} aria-label="Turn controls">
@@ -135,7 +191,15 @@ export function Controls({
           {result && phase === "showdown" && <span className="muted result-note">The next hand starts automatically.</span>}
         </div>
         <div className="controls-heading-meta">
-          {legal && you && <span className="stack-readout">Stack <strong>{display.format(you.stack)}</strong></span>}
+          {preTurn && (
+            <button type="button" className="preturn-undo-btn" onClick={() => selectPreTurn(null)}>
+              <X size={13} aria-hidden="true" />
+              <span>Undo</span>
+            </button>
+          )}
+          {(legal || (preTurnOptions && !smallScreen)) && you && (
+            <span className="stack-readout">Stack <strong>{display.format(you.stack)}</strong></span>
+          )}
           {phase === "completed" && canStart && onStart && (
             <Button className="controls-start-btn" disabled={canStartDisabled} onClick={onStart}>
               Start another game
@@ -145,7 +209,7 @@ export function Controls({
         </div>
       </div>
 
-      <div className={`controls-body${!legal && !result ? " controls-body-center" : ""}`}>
+      <div className={`controls-body${centerBody ? " controls-body-center" : ""}`}>
         {runout.active ? (
           <div className="waiting-turn-row runout-status-row" aria-live="polite">
             <span className="thinking-dots" aria-hidden="true">
@@ -198,29 +262,7 @@ export function Controls({
               >
                 {legal.check ? "Check" : `Call ${display.format(legal.call)}`}
               </Button>
-              {canSize && (smallScreen ? (
-                <Dialog.Root open={sizing} onOpenChange={setSizing}>
-                  <Dialog.Trigger asChild>
-                    <Button className="btn-3d btn-3d-raise" disabled={busy}>Raise…</Button>
-                  </Dialog.Trigger>
-                  <Dialog.Portal>
-                    <Dialog.Overlay className="dialog-overlay raise-overlay" />
-                    <Dialog.Content className="dialog-content raise-sheet">
-                      <div className="controls-heading">
-                        <Dialog.Title>Raise to</Dialog.Title>
-                        {clock}
-                        <Dialog.Close asChild><Button variant="ghost">Cancel</Button></Dialog.Close>
-                      </div>
-                      {amounts}
-                      <Dialog.Description aria-live="polite">
-                        <span>Add {display.formatWithUnit(cost)}</span>
-                        {you && <span>{display.format(you.stack - cost)} left</span>}
-                      </Dialog.Description>
-                      {confirmation}
-                    </Dialog.Content>
-                  </Dialog.Portal>
-                </Dialog.Root>
-              ) : confirmation)}
+              {canSize && (smallScreen ? raiseSheet : confirmation)}
               {!canSize && legal.allIn && (
                 <Button
                   className="btn-3d btn-3d-allin-primary"
@@ -229,6 +271,27 @@ export function Controls({
                 >
                   All in
                 </Button>
+              )}
+            </div>
+          </>
+        ) : preTurnOptions ? (
+          <>
+            {inlinePreRaise && amounts}
+            <div className={`preturn-grid${inlinePreRaise ? " preturn-grid-compact" : ""}`}
+              role="group" aria-label="Pre-turn actions">
+              <PreTurnButton aria-pressed={preTurn?.type === "check_fold"}
+                onClick={() => selectPreTurn({ type: "check_fold" })}>
+                Check / Fold
+              </PreTurnButton>
+              <PreTurnButton aria-pressed={preTurn?.type === "call_any"}
+                onClick={() => selectPreTurn({ type: "call_any" })}>
+                Call Any
+              </PreTurnButton>
+              {smallScreen && canSize && preTurn?.type !== "raise" ? raiseSheet : (
+                <PreTurnButton aria-pressed={preTurn?.type === "raise"} disabled={!bounds}
+                  onClick={() => selectPreTurn({ type: "raise", amount: raise })}>
+                  {preRaiseLabel}
+                </PreTurnButton>
               )}
             </div>
           </>
@@ -247,19 +310,30 @@ export function Controls({
   )
 }
 
-function RaiseAmounts({ display, min, max, value, onChange, pot, blind, busy }: {
+function PreTurnButton({ children, ...props }: React.ComponentPropsWithRef<"button">) {
+  return (
+    <button type="button" className="preturn-btn" {...props}>
+      <span className="preturn-dot" aria-hidden="true">{props["aria-pressed"] ? "✓" : ""}</span>
+      <span className="preturn-text">{children}</span>
+    </button>
+  )
+}
+
+function RaiseAmounts({ display, min, max, value, onChange, pot, blind, busy, openingPresets }: {
   display: ChipDisplay
   min: number
   max: number
   value: number
-  onChange: (value: number) => void
+  onChange: (value: number, immediate: boolean) => void
   pot: number
   blind: number
   busy: boolean
+  openingPresets: boolean
 }) {
-  const quick = pot > min && pot < max ? pot : min * 2
-  const midpoint = Math.round((min + max) / 2)
-  const presets = [...new Set([min, quick, midpoint, max])].filter((amount) => amount <= max).sort((a, b) => a - b)
+  const quick = openingPresets
+    ? [Math.round(2.5 * blind), 3 * blind]
+    : [pot > min && pot < max ? pot : min * 2, Math.round((min + max) / 2)]
+  const presets = [...new Set([min, ...quick, max])].filter((n) => n >= min && n <= max).sort((a, b) => a - b)
   const readout = display.format(value)
   const exact = display.showBB ? formatChips(value) : null
   const sliderPct = ((value - min) / (max - min)) * 100
@@ -271,19 +345,19 @@ function RaiseAmounts({ display, min, max, value, onChange, pot, blind, busy }: 
       </label>
       <div className="raise-track-row">
         <button type="button" className="step-btn-3d" aria-label="Decrease raise" disabled={busy || value <= min}
-          onClick={() => onChange(Math.max(min, value - blind))}><Minus size={16} /></button>
+          onClick={() => onChange(Math.max(min, value - blind), true)}><Minus size={16} /></button>
         <div className="range-well-3d">
           <input id="raise-range-input" aria-label="Raise to" type="range" min={min} max={max}
             aria-valuetext={exact ? `${readout} (${exact})` : readout}
-            value={value} onChange={(event) => onChange(event.currentTarget.valueAsNumber)} disabled={busy} />
+            value={value} onChange={(event) => onChange(event.currentTarget.valueAsNumber, false)} disabled={busy} />
         </div>
         <button type="button" className="step-btn-3d" aria-label="Increase raise" disabled={busy || value >= max}
-          onClick={() => onChange(Math.min(max, value + blind))}><Plus size={16} /></button>
+          onClick={() => onChange(Math.min(max, value + blind), true)}><Plus size={16} /></button>
       </div>
     </div>
     <div className="raise-presets" role="group" aria-label="Quick raise amounts">
       {presets.map((amount) => <button type="button" key={amount} aria-pressed={value === amount}
-        className="preset-pill-3d" disabled={busy} onClick={() => onChange(amount)}>
+        className="preset-pill-3d" disabled={busy} onClick={() => onChange(amount, true)}>
         {amount === max ? "All in" : `${amount === min ? "Min " : ""}${display.format(amount)}`}
       </button>)}
     </div>

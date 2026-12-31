@@ -1,5 +1,5 @@
 import { describe, expect, spyOn, test } from "bun:test"
-import { legalActions } from "../src/game/betting"
+import { legalActions, preTurnOptions, resolvePreTurnAction, validPreTurn } from "../src/game/betting"
 import { isClockPaused, nextClockCheck } from "../src/game/clocks"
 import { secureIndex, shuffledDeck } from "../src/game/deck"
 import { act, deal, runoutDurationMs, showdownMs, tick } from "../src/game/engine"
@@ -468,5 +468,41 @@ describe("nine-player tables", () => {
 
     expect(() => deal(seats(100, 100, 100, 100, 100, 100, 100, 100, 100, 100), blinds, 0, fixed)).toThrow("Invalid table setup")
     expect(() => deal([{ id: "a", seat: 0, stack: 100 }, { id: "b", seat: 9, stack: 100 }], blinds, 0, fixed)).toThrow("Invalid table setup")
+  })
+})
+
+describe("pre-turn decisions", () => {
+  test("check when free and fold or call up to the stack when facing a bet", () => {
+    const start = deal(seats(100, 40), blinds, 0, fixed)
+    expect(preTurnOptions(start, "0")).toBeNull()
+    expect(preTurnOptions(start, "unknown")).toBeNull()
+    const free = play(start, { type: "call" })
+    const facing = play(start, { type: "all_in" })
+    for (const type of ["check_fold", "call_any"] as const) {
+      expect(resolvePreTurnAction(start, "1", { type })).toBeNull()
+      expect(resolvePreTurnAction(free, "1", { type })).toEqual({ type: "check" })
+    }
+    expect(resolvePreTurnAction(facing, "1", { type: "check_fold" })).toEqual({ type: "fold" })
+    const call = resolvePreTurnAction(facing, "1", { type: "call_any" })!
+    expect(act(facing, "1", call, 1).event.chips).toBe(30)
+    expect(preTurnOptions(facing, "0")).toBeNull()
+  })
+
+  test("only accepts legal opening targets, including short all-ins and postflop bets", () => {
+    const start = deal(seats(100, 100, 15), blinds, 0, fixed)
+    expect(preTurnOptions(start, "2")?.raise).toEqual({ min: 15, max: 15 })
+    const options = preTurnOptions(start, "1")
+    expect(options?.raise).toEqual({ min: 20, max: 100 })
+    for (const amount of [19, 20.5, 101]) expect(validPreTurn(options, { type: "raise", amount })).toBe(false)
+    const limp = play(start, { type: "call" })
+    expect(resolvePreTurnAction(limp, "1", { type: "raise", amount: 100 })).toEqual({ type: "all_in" })
+    const big = play(limp, { type: "call" })
+    expect(resolvePreTurnAction(big, "2", { type: "raise", amount: 15 })).toEqual({ type: "all_in" })
+    const flop = play(big, { type: "check" })
+    expect(preTurnOptions(flop, "0")?.raise).toEqual({ min: 10, max: 90 })
+    const bet = play(flop, { type: "raise", amount: 10 })
+    expect(preTurnOptions(bet, "0")?.raise).toBeNull()
+    expect(resolvePreTurnAction(play(bet, { type: "fold" }), "0", { type: "raise", amount: 40 })).toBeNull()
+    expect(preTurnOptions(play(bet, { type: "fold" }), "2")).toBeNull()
   })
 })
