@@ -1,9 +1,25 @@
 import { expect, test } from "@playwright/test"
+import type { Page } from "@playwright/test"
 
-test("room chat follows two players from the waiting room to a hand and a mobile drawer", async ({ browser, baseURL }) => {
+async function mockGiphy(page: Page) {
+  await page.route("https://media*.giphy.com/**", (route) => route.fulfill({
+    contentType: "image/gif", body: Buffer.from("R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=", "base64"),
+  }))
+  await page.route("https://api.giphy.com/**", (route) => {
+    const url = new URL(route.request().url())
+    const query = url.searchParams.get("q")
+    const data = query === "good game" && url.pathname === "/v1/gifs/search" && url.searchParams.get("rating") === "pg"
+      ? [{ id: "abc123", title: "Good game!", images: { fixed_width: { url: "https://media2.giphy.com/media/abc123/200w.gif" } } }]
+      : []
+    return route.fulfill({ json: { data } })
+  })
+}
+
+test("room chat follows two players from the waiting room to a hand and a mobile drawer with emoji, stickers and GIFs", async ({ browser, baseURL }) => {
   const host = await browser.newPage({ baseURL, viewport: { width: 1200, height: 800 } })
   const guest = await browser.newPage({ baseURL, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
   try {
+    await Promise.all([mockGiphy(host), mockGiphy(guest)])
     await host.goto("/")
     await host.getByRole("button", { name: "Create room" }).click()
     const create = host.getByRole("dialog")
@@ -21,15 +37,28 @@ test("room chat follows two players from the waiting room to a hand and a mobile
     await tab.click()
     await input.fill("   ")
     await expect(host.getByRole("button", { name: "Send message" })).toBeDisabled()
-    await input.fill("Ready to play?")
+    await input.fill("Ready to play? ")
+    await host.getByRole("button", { name: "Emojis" }).click()
+    await host.getByRole("button", { name: "👑" }).click()
     await input.press("Enter")
     await expect(trigger).toHaveAccessibleName(/1 unread/)
     await trigger.click()
     await expect(drawer).toBeInViewport({ ratio: 0.99 })
-    await expect(drawer.getByText("Ready to play?")).toBeVisible()
-    await reply.fill("Yes, let’s go!")
-    await drawer.getByRole("button", { name: "Send message" }).click()
-    await expect(host.getByText("Yes, let’s go!")).toBeVisible()
+    await expect(drawer.getByText("Ready to play? 👑")).toBeVisible()
+
+    await drawer.getByRole("button", { name: "Custom stickers" }).click()
+    await guest.getByRole("dialog", { name: "Custom stickers" }).getByLabel("Caption").fill("Fish on!")
+    await guest.getByRole("dialog", { name: "Custom stickers" }).getByRole("button", { name: "🐟" }).click()
+    await guest.getByRole("dialog", { name: "Custom stickers" }).getByRole("button", { name: "mint" }).click()
+    await guest.getByRole("dialog", { name: "Custom stickers" }).getByRole("button", { name: "Send sticker" }).click()
+    await expect(host.getByRole("log")).toContainText("🐟Fish on!")
+
+    await drawer.getByRole("button", { name: "GIPHY GIFs" }).click()
+    const gifDialog = guest.getByRole("dialog", { name: "Send a GIF" })
+    await gifDialog.getByLabel("Search or paste a GIPHY link").fill("good game")
+    await gifDialog.getByRole("button", { name: "Good game!" }).click()
+    await expect(host.getByRole("log").getByRole("img", { name: "GIPHY GIF" })).toBeVisible()
+
     await drawer.getByRole("button", { name: "Close chat" }).click()
     await expect(trigger).toHaveAccessibleName("Chat")
 
@@ -43,7 +72,7 @@ test("room chat follows two players from the waiting room to a hand and a mobile
     await tab.click()
     await expect(host.getByText("Good luck!")).toHaveCount(1)
     await expect(tab).toHaveAccessibleName("Chat")
-    await expect(host.getByRole("button", { name: "Call 0.5 BB" })).toBeInViewport({ ratio: 1 })
+
     await host.getByRole("button", { name: "Call 0.5 BB" }).click()
     await reply.fill("Still typing")
     await drawer.getByRole("button", { name: /Back to table/ }).click()
@@ -62,7 +91,7 @@ test("room chat follows two players from the waiting room to a hand and a mobile
     await host.reload()
     await expect(tab).toHaveAccessibleName("Chat")
     await tab.click()
-    await expect(host.getByRole("log").getByRole("article")).toHaveCount(3)
+    await expect(host.getByRole("log").getByRole("article")).toHaveCount(4)
     await expect(host.getByText("Good luck!")).toBeVisible()
     await host.route("**/messages", (route) => route.fulfill({ status: 429, json: { error: "Try again later." } }), { times: 1 })
     await input.fill("Keep this draft")

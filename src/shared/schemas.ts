@@ -12,6 +12,8 @@ export const playerReferenceSchema = z.string().trim().pipe(z.union([idSchema, p
 export const versionSchema = z.number().int().nonnegative()
 export const roomCodeSchema = z.string().trim().toUpperCase().regex(/^[0-9A-F]{8}$/, "Enter an eight-character room code")
 export const maxHandTimeSeconds = 600
+export const defaultTimebank = { uses: 3, seconds: 20 } as const
+export const maxTimebank = { uses: 99, seconds: 600 } as const
 export const roomSettingsSchema = z.object({
   name: z.string().trim().min(1).max(40),
   capacity: z.number().int().min(2).max(9),
@@ -21,14 +23,31 @@ export const roomSettingsSchema = z.object({
   blindMode: z.enum(["fixed", "hands", "minutes"]).default("fixed"),
   blindInterval: z.number().int().min(1).max(10_000).default(10),
   handTimeSeconds: z.number().int().min(1).max(maxHandTimeSeconds).nullable().default(null),
+  timebank: z.object({
+    uses: z.number().int().min(1).max(maxTimebank.uses).default(defaultTimebank.uses),
+    seconds: z.number().int().min(1).max(maxTimebank.seconds).default(defaultTimebank.seconds),
+  }).nullable().default(null),
 }).refine(({ smallBlind, bigBlind, startingChips }) => smallBlind < bigBlind && bigBlind <= startingChips,
   "Use a small blind below the big blind, and a big blind within the starting stack")
+  .refine(({ handTimeSeconds, timebank }) => timebank === null || handTimeSeconds !== null,
+    "Timebank requires a time per turn")
 
 export const chatHistoryLimit = 100
-export const maxMessageLength = 240
-export const messageSchema = z.object({
-  text: z.string().trim().min(1, "Enter a message").max(maxMessageLength).regex(/^[^\u0000-\u001f\u007f]+$/u, "Enter a single line of text"),
-})
+export const chatTextLimit = 400
+export const stickerCaptionLimit = 20
+export const stickerColors = ["gold", "mint", "rose", "sky"] as const
+export const stickerFaces = ["😎", "🤯", "🥶", "🤡", "🐟", "🦈", "🔥", "👑", "🍀", "💸", "🃏", "🎯"] as const
+export const giphyIdSchema = z.string().regex(/^[a-zA-Z0-9]{1,64}$/, "Invalid GIPHY ID")
+const messageText = (limit: number) => z.string().trim().min(1).max(limit)
+  .regex(/^[^\u0000\ud800-\udfff]+$/u, "Invalid characters")
+export const messageSchema = z.discriminatedUnion("type", [
+  z.strictObject({ type: z.literal("text"), text: messageText(chatTextLimit) }),
+  z.strictObject({ type: z.literal("gif"), id: giphyIdSchema }),
+  z.strictObject({
+    type: z.literal("sticker"), face: z.enum(stickerFaces), color: z.enum(stickerColors),
+    caption: messageText(stickerCaptionLimit),
+  }),
+])
 export const chatCursorSchema = z.coerce.number().int().min(0).max(2_147_483_647).default(0)
 export const joinSchema = z.object({ code: roomCodeSchema })
 export const profileSchema = z.object({
@@ -55,7 +74,9 @@ export const preTurnRequestSchema = z.object({
   version: versionSchema,
   action: preTurnActionSchema.nullable(),
 })
+export const timebankRequestSchema = z.object({ version: versionSchema })
 export const historyQuerySchema = z.object({ before: z.coerce.number().int().positive().max(2_147_483_647) })
 
 export type RoomSettings = z.infer<typeof roomSettingsSchema>
 export type ProfileInput = z.infer<typeof profileSchema>
+export type MessageContent = z.infer<typeof messageSchema>

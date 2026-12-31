@@ -1,7 +1,7 @@
 import { ArrowRight, CirclePlus, Coins, KeyRound, Layers, LockKeyhole, UsersRound } from "lucide-react"
 import { useEffect, useState } from "react"
 import type { FormEvent, MouseEvent } from "react"
-import { maxHandTimeSeconds, roomCodeSchema, roomSettingsSchema } from "../../../shared/schemas"
+import { defaultTimebank, maxHandTimeSeconds, maxTimebank, roomCodeSchema, roomSettingsSchema } from "../../../shared/schemas"
 import type { RoomSummary, RoomView } from "../../../shared/contracts"
 import { Button, Dialog, ErrorText, Input } from "../../components/ui"
 import { api, formatError } from "../../lib/api"
@@ -17,6 +17,8 @@ const tableStatus: Record<RoomSummary["status"], string> = {
 export default function Lobby({ publicId, invite }: { publicId: string; invite?: string }) {
   const [create, setCreate] = useState(false)
   const [tournament, setTournament] = useState(false)
+  const [handTime, setHandTime] = useState("")
+  const [timebank, setTimebank] = useState(false)
   const [code, setCode] = useState(invite ?? "")
   const [pending, setPending] = useState<"join" | "create" | null>(null)
   const [error, setError] = useState("")
@@ -52,7 +54,6 @@ export default function Lobby({ publicId, invite }: { publicId: string; invite?:
     setPending("create")
     setError("")
     const form = new FormData(event.currentTarget)
-    const handTime = form.get("handTimeSeconds")
     const parsed = roomSettingsSchema.safeParse({
       name: form.get("name"),
       capacity: Number(form.get("capacity")),
@@ -62,6 +63,10 @@ export default function Lobby({ publicId, invite }: { publicId: string; invite?:
       blindMode: tournament ? form.get("blindMode") : "fixed",
       blindInterval: tournament ? Number(form.get("blindInterval")) : undefined,
       handTimeSeconds: handTime ? Number(handTime) : null,
+      timebank: timebank ? {
+        uses: Number(form.get("timebankUses")),
+        seconds: Number(form.get("timebankSeconds")),
+      } : null,
     })
     if (!parsed.success) {
       setError(parsed.error.issues[0].message)
@@ -84,7 +89,7 @@ export default function Lobby({ publicId, invite }: { publicId: string; invite?:
     <div className="eyebrow"><CirclePlus size={16} /> Host a game</div>
     <div><h2>Create a room</h2><p className="muted">Set the blinds and invite friends.</p></div>
     <Button variant={invite || resume ? "outline" : "default"}
-      onClick={() => { setError(""); setTournament(false); setCreate(true) }} disabled={pending !== null}>
+      onClick={() => { setError(""); setTournament(false); setHandTime(""); setTimebank(false); setCreate(true) }} disabled={pending !== null}>
       Create room <ArrowRight size={17} />
     </Button>
   </article>
@@ -197,12 +202,29 @@ export default function Lobby({ publicId, invite }: { publicId: string; invite?:
         <div className="hand-time-field">
           <label>Player time per turn (seconds)
             <Input name="handTimeSeconds" type="number" min={1} max={maxHandTimeSeconds}
-              placeholder="Unlimited" aria-describedby="hand-time-note" />
+              value={handTime} onChange={(event) => setHandTime(event.currentTarget.value)}
+              placeholder="Unlimited" required={timebank} aria-describedby="hand-time-note" />
           </label>
           <p id="hand-time-note" className="mode-note">
             Leave blank for unlimited time. When set, each player gets a fresh clock on every turn.
           </p>
         </div>
+        <label className="idle-option">
+          <input type="checkbox" checked={timebank} onChange={(event) => {
+            const checked = event.target.checked
+            setTimebank(checked)
+            if (checked && !handTime) setHandTime("45")
+          }} />
+          <span>Timebank<small>Give each player a limited number of turn extensions per game. Requires a time per turn.</small></span>
+        </label>
+        {timebank && <div className="field-row">
+          <label>Extensions per player
+            <Input name="timebankUses" type="number" min={1} max={maxTimebank.uses} defaultValue={defaultTimebank.uses} required />
+          </label>
+          <label>Seconds per extension
+            <Input name="timebankSeconds" type="number" min={1} max={maxTimebank.seconds} defaultValue={defaultTimebank.seconds} required />
+          </label>
+        </div>}
         <ErrorText>{error}</ErrorText>
         <Button type="submit" disabled={pending !== null}>{pending ? "Creating…" : "Create room"} <ArrowRight size={17} /></Button>
       </form>

@@ -23,7 +23,7 @@ function subscribeMobile(callback: () => void) {
 }
 
 export default function Room({ roomId, playerId }: { roomId: string; playerId: string }) {
-  const { room, game, error, presence, connection, refresh, start, submit, setPreTurn, messages, sendMessage } = useRoom(roomId)
+  const { room, game, error, presence, connection, refresh, start, submit, extendTurn, setPreTurn, messages, sendMessage } = useRoom(roomId)
   const display = useChipDisplay(game?.bigBlind)
   const runout = useRunout(game, playerId)
   const [busy, setBusy] = useState(false)
@@ -57,7 +57,9 @@ export default function Room({ roomId, playerId }: { roomId: string; playerId: s
   const invitation = `${window.location.origin}/?join=${room.code}`
   const connected = Object.values(presence).filter((status) => status !== "Offline").length
   const interval = room.blindInterval === 1 ? room.blindMode.slice(0, -1) : `${room.blindInterval} ${room.blindMode}`
-  const decisionTimeMs = room.handTimeSeconds == null ? null : room.handTimeSeconds * 1000
+  const timebankSeconds = room.timebank?.seconds ?? 0
+  const decisionTimeMs = room.handTimeSeconds == null ? null
+    : (room.handTimeSeconds + (game?.timebank?.active ? timebankSeconds : 0)) * 1000
   const playing = Boolean(game && game.phase !== "completed")
   const showTabs = Boolean(playing || (isMobile && game))
 
@@ -74,11 +76,11 @@ export default function Room({ roomId, playerId }: { roomId: string; playerId: s
     setPanel(!inlineChat && panel === next ? null : next)
   }
 
-  // Keep keyboard focus and a raise draft through intervening calls or folds.
-  // A raise ahead, street change or live turn must dismiss the old sheet.
+  // Keep keyboard focus and a raise draft through intervening calls, folds, or
+  // timebank extensions. A raise ahead, street change or live turn resets the sheet.
   const controlKey = game?.preTurnOptions
     ? `${game.id}:${game.hand}:${game.phase}:${Boolean(game.preTurnOptions.raise)}`
-    : `${game?.id}:${game?.version}`
+    : `${game?.id}:${game?.hand}:${game?.phase}:${game?.actor}:${Boolean(game?.legal)}:${game?.legal?.raise?.min ?? "none"}:${game?.legal?.raise?.max ?? "none"}`
   const stageDock = game ? (
     <Controls
       display={display}
@@ -88,9 +90,11 @@ export default function Room({ roomId, playerId }: { roomId: string; playerId: s
       busy={busy}
       runout={runout}
       decisionTimeMs={decisionTimeMs}
+      timebankSeconds={timebankSeconds}
       canStart={canStart}
       canStartDisabled={busy || room.members.length < 2}
       onStart={() => void perform(start)}
+      onTimebank={() => void perform(() => extendTurn(game))}
       onAction={(action) => void perform(() => submit(game, action))}
       onPreTurn={(action) => {
         setActionError("")
@@ -189,6 +193,7 @@ export default function Room({ roomId, playerId }: { roomId: string; playerId: s
           {room.handTimeSeconds != null
             ? <span><Clock3 size={15} /> {room.handTimeSeconds}s per turn</span>
             : <span><Clock3 size={15} /> Unlimited time</span>}
+          {room.timebank && <span><Clock3 size={15} /> Timebank {room.timebank.uses} × {timebankSeconds}s per player</span>}
           <span><UsersRound size={15} /> {room.members.length}/{room.capacity} seated</span>
           {playing && connection !== "live" && <span role="status">{connection === "connecting" ? "Connecting…" : "Reconnecting…"}</span>}
         </p>

@@ -55,10 +55,12 @@ export function Controls({
   busy,
   runout,
   decisionTimeMs,
+  timebankSeconds,
   canStart,
   canStartDisabled,
   onStart,
   onAction,
+  onTimebank,
   onPreTurn,
 }: {
   display: ChipDisplay
@@ -67,10 +69,12 @@ export function Controls({
   busy: boolean
   runout: RunoutPresentation
   decisionTimeMs: number | null
+  timebankSeconds: number
   canStart?: boolean
   canStartDisabled?: boolean
   onStart?: () => void
   onAction: (action: PlayerAction) => void
+  onTimebank: () => void
   onPreTurn: (action: PreTurnAction | null) => void
 }) {
   const { legal, deadline, serverTime, phase } = game
@@ -109,6 +113,13 @@ export function Controls({
   const [sizing, setSizing] = useState(false)
   useEffect(() => { if (!smallScreen) setSizing(false) }, [smallScreen])
   const remainingMs = useRemaining(deadline, serverTime)
+  const { timebank } = game
+  const timebankButton = legal && timebank && (
+    <Button variant="outline" className="timebank-button" onClick={onTimebank}
+      disabled={busy || timebank.active || timebank.remaining === 0 || deadline === null || remainingMs === 0}>
+      {timebank.active ? "Timebank used" : `Timebank +${timebankSeconds}s`} · {timebank.remaining} left
+    </Button>
+  )
   const clock = runout.active
     ? <span className="runout-street-chip">{runout.stageLabel ?? "Run-out"}</span>
     : game.clockPaused
@@ -162,6 +173,7 @@ export function Controls({
             {clock}
             <Dialog.Close asChild><Button variant="ghost">Cancel</Button></Dialog.Close>
           </div>
+          {legal && timebankButton}
           {amounts}
           <Dialog.Description aria-live="polite">
             <span>Add {display.formatWithUnit(cost)}</span>
@@ -244,6 +256,7 @@ export function Controls({
           </div>
         ) : legal ? (
           <>
+            {timebankButton}
             {!smallScreen && amounts}
             <div className="action-buttons">
               <Button
