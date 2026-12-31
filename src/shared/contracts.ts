@@ -12,7 +12,15 @@ export interface RoomView extends RoomSettings {
   game: { id: string; status: "playing" | "completed" } | null
 }
 
+export interface RoomMessage {
+  version: number
+  playerId: string
+  text: string
+  sentAt: string
+}
+
 export interface RoomSync {
+  messages: RoomMessage[]
   room: RoomView
   version: number | null
   online: string[]

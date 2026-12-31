@@ -4,7 +4,7 @@ import { createApp } from "../src/server/app"
 import { runoutDurationMs, showdownMs, turnMs } from "../src/game/engine"
 import type { PlayerAction } from "../src/game/types"
 import { calculateTournamentRating, gameScoreDelta } from "../src/game/rating"
-import type { ActionHistory, GameView, PlayerStats, Profile, RoomSummary, RoomSync, RoomView, Standing, TournamentStanding } from "../src/shared/contracts"
+import type { ActionHistory, GameView, PlayerStats, Profile, RoomMessage, RoomSummary, RoomSync, RoomView, Standing, TournamentStanding } from "../src/shared/contracts"
 import { testDatabase } from "./support/database"
 
 let database: Awaited<ReturnType<typeof testDatabase>>
@@ -88,7 +88,7 @@ test("private room, concurrent actions, idempotency, deadlines, snapshots, and r
   const syncPath = `/rooms/${room.id}/sync`
   expect((await request(syncPath, outsider, {})).status).toBe(404)
   const sync = async (player: string) => json<RoomSync>(await request(syncPath, player, {}))
-  expect(await sync(host)).toEqual({ room, online: [host], version: null })
+  expect(await sync(host)).toEqual({ room, online: [host], version: null, messages: [] })
   expect((await request(`/rooms/${room.id}/start`, host, {})).status).toBe(409)
   const joined = await json<RoomView>(await request("/rooms/join", guest, { code: room.code.toLowerCase() }))
   expect(joined.members.map((member) => member.id)).toEqual([host, guest])
@@ -529,4 +529,44 @@ test("tournament leaderboards score completed tournament games, ignore fixed roo
   expect(archivedWinner!.gamesPlayed).toBe(1)
   expect(archivedWinner!.wins).toBe(1)
   expect(archivedWinner!.rating).toBeCloseTo(roomBoard.standings[0].rating, 6)
+})
+
+test("room chat is private, ordered across concurrent sends, bounded and independent of play", async () => {
+  const [alice, bob] = await Promise.all([createPlayer(), createPlayer()])
+  const room = await json<RoomView>(await request("/rooms", alice, settings), 201)
+  const path = `/rooms/${room.id}`
+  const send = (player: string, text: string) => request(`${path}/messages`, player, { text, playerId: outsider })
+  const sync = async (after = 0) => json<RoomSync>(await request(`${path}/sync?after=${after}`, bob, {}))
+  expect((await send(outsider, "Hello")).status).toBe(404)
+  for (const invalid of ["   ", "x".repeat(241), "a\u0000b", "two\nlines"]) {
+    expect((await send(alice, invalid)).status).toBe(400)
+  }
+  const first = await json<RoomMessage>(await send(alice, "  Ready?  "), 201)
+  expect(first).toMatchObject({ playerId: alice, text: "Ready?", version: 1 })
+  await json(await request("/rooms/join", bob, { code: room.code }))
+  expect((await sync()).messages).toEqual([first])
+  expect((await request(`${path}/sync`, outsider, {})).status).toBe(404)
+  await json(await request(`${path}/start`, alice, {}), 201)
+  const before = await sync(1)
+  expect(before.messages).toEqual([])
+  const responses = await Promise.all([send(alice, "Hi"), send(bob, "Hello")])
+  expect(responses.map((r) => r.status)).toEqual([201, 201])
+  const after = await sync(1)
+  expect(after.version).toBe(before.version)
+  expect(after.messages.map((m) => m.version)).toEqual([2, 3])
+  expect(after.messages.map((m) => m.text).sort()).toEqual(["Hello", "Hi"])
+  expect((await sync(3)).messages).toEqual([])
+
+  await database.db.execute(sql`
+    insert into room_messages (room_id, version, player_id, text)
+    select ${room.id}, n, ${alice}, 'Message ' || n from generate_series(4, 100) n
+  `)
+  await database.db.execute(sql`update rooms set chat_version = 100 where id = ${room.id}`)
+  await json(await send(bob, "Next"), 201)
+  const retained = (await sync()).messages
+  expect(retained).toHaveLength(100)
+  expect(retained[0].version).toBe(2)
+  expect(retained.at(-1)?.version).toBe(101)
+  await database.db.execute(sql`delete from rooms where id = ${room.id}`)
+  expect((await database.db.execute(sql`select from room_messages where room_id = ${room.id}`)).rows).toEqual([])
 })

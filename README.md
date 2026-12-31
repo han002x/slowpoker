@@ -22,6 +22,8 @@ Choose **Fixed blinds** or **Tournament** when creating the room. In a tournamen
 
 **Idle mode** works with either format. If the acting player leaves, disconnects, or switches tabs, the server pauses their decision and any timed blind level after 10 seconds without contact. The clocks resume from the last confirmed time when the same player returns. A missing player can hold the game until the room expires. Without idle mode, turns expire even while players are away.
 
+**Room chat** is available before, during and after a game. Open Chat in the room header or the desktop sidebar during play. On mobile, tap the chat icon to open the bottom drawer. Your turn clock keeps running while you chat. The unread count is local to this browser tab. All seated players, including new arrivals, can see the latest 100 messages. Messages are limited to 240 characters and 30 sends per minute per player, and expire with the room.
+
 **Action history** groups decisions by hand, with the newest hand and most recent actions first. Each entry shows the betting round, player, action, and any timeout. Calls and all-ins show chips added on that action. Raises show the total raised to. Use **Older** to browse earlier decisions in the game and **Latest** to return to live updates.
 
 ## Run locally
@@ -53,7 +55,7 @@ To use an existing PostgreSQL server, point `DATABASE_URL` at a new, empty datab
 1. Provision an empty PostgreSQL database and run `bun run db:migrate` with its connection string in `DATABASE_URL`.
 2. Import the repository as a Vite project. Set `DATABASE_URL` and a private, randomly generated `CRON_SECRET` in production. Deploy in a region near the database. Use the provider’s TLS connection string. [Vercel configuration](vercel.json)
 
-Hono serves the same-origin API. Guest sessions and presence are stored in PostgreSQL. An open room polls once a second for membership and the game version, then fetches the player-specific game view when it changes. Presence expires after 15 seconds without contact.
+Hono serves the same-origin API. Guest sessions and presence are stored in PostgreSQL. An open room polls once a second for membership, new messages and the game version, then fetches the player-specific game view when it changes. Presence expires after 15 seconds without contact.
 
 ### Daily cleanup
 

@@ -1,4 +1,5 @@
-import { Check, ChevronLeft, Clipboard, Clock3, Coins, History, Link2, Trophy, UsersRound } from "lucide-react"
+import { Check, ChevronLeft, Clipboard, Clock3, Coins, History, Link2, MessagesSquare, Trophy, UsersRound } from "lucide-react"
+import * as Dialog from "@radix-ui/react-dialog"
 import { useState } from "react"
 import { turnMs } from "../../../game/clocks"
 import { ActionHistoryPanel } from "./ActionHistoryPanel"
@@ -7,17 +8,24 @@ import { Avatar, Button, ErrorText } from "../../components/ui"
 import { chips, formatError } from "../../lib/api"
 import { navigate } from "../../lib/navigation"
 import { Controls } from "./Controls"
+import { RoomChat, useUnreadMessages } from "./RoomChat"
+import { useCompact } from "./useCompact"
 import { Table } from "./Table"
 import { useRoom } from "./useRoom"
 import { useRunout } from "./useRunout"
+import "./chat.css"
 
 export default function Room({ roomId, playerId }: { roomId: string; playerId: string }) {
-  const { room, game, error, online, connection, refresh, start, submit } = useRoom(roomId)
+  const { room, game, error, online, connection, refresh, start, submit, messages, sendMessage } = useRoom(roomId)
   const runout = useRunout(game, playerId)
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState("")
   const [panel, setPanel] = useState<"players" | "invite" | null>(null)
   const [copied, setCopied] = useState(false)
+
+  const compact = useCompact()
+  const [chatOpen, setChatOpen] = useState(false)
+  const unread = useUnreadMessages(roomId, playerId, messages, chatOpen)
 
   async function perform(operation: () => Promise<void>) {
     setBusy(true)
@@ -38,7 +46,18 @@ export default function Room({ roomId, playerId }: { roomId: string; playerId: s
   const interval = room.blindInterval === 1 ? room.blindMode.slice(0, -1) : `${room.blindInterval} ${room.blindMode}`
   const decisionTimeMs = room.handTimeSeconds == null ? turnMs : room.handTimeSeconds * 1000
   const playing = game && game.phase !== "completed"
-  return <main className={`page inner-page room-page${playing ? " room-playing" : ""}`}>
+  const inlineChat = chatOpen && !compact
+  const chatLabel = <>
+    <MessagesSquare size={17} /><span className="chat-label">Chat</span>
+    {unread > 0 && <span className="chat-count">{unread}<span className="sr-only"> unread</span></span>}
+  </>
+  const presence = <span className="presence"><span className={`live-dot ${connection}`} />
+    {connection === "live" ? `${connected} online` : connection === "connecting" ? "Connecting…" : "Reconnecting…"}</span>
+  function showPanel(next: typeof panel) {
+    setChatOpen(false)
+    setPanel(next)
+  }
+  const content = <main className={`page inner-page room-page${playing ? " room-playing" : ""}`}>
     <div className="room-heading">
       <div className="page-heading">
         {playing && <a className="back-to-lobby" href="/" aria-label="Back to lobby"><ChevronLeft size={22} /></a>}
@@ -55,6 +74,9 @@ export default function Room({ roomId, playerId }: { roomId: string; playerId: s
         </p>
       </div>
       {playing && <ThemePicker />}
+      {compact ? <Dialog.Trigger className="button button-outline chat-trigger">{chatLabel}</Dialog.Trigger>
+        : !playing && <Button variant="outline" className="chat-trigger" aria-pressed={chatOpen}
+          onClick={() => setChatOpen(!chatOpen)}>{chatLabel}</Button>}
       <Button variant="outline" className="room-rankings" aria-label="Room leaderboard" title="Room leaderboard"
         onClick={() => navigate(`/rankings?room=${room.id}${room.blindMode !== "fixed" ? "&mode=tournament" : ""}`)}><Trophy size={17} /> <span>Standings</span></Button>
     </div>
@@ -74,18 +96,22 @@ export default function Room({ roomId, playerId }: { roomId: string; playerId: s
         </section>}
         {!game && !isHost && !room.game && <section className="surface controls"><p className="muted">Waiting for the host to start the game.</p></section>}
       </div>
-      <aside className="room-sidebar" aria-label="Room details">
+      <aside className={`room-sidebar${inlineChat ? " chatting" : ""}`} aria-label="Room details">
         {playing && <div className="room-tabs" role="group" aria-label="Room panels">
-          <Button variant="ghost" aria-pressed={!panel} onClick={() => setPanel(null)}><History size={16} /> History</Button>
-          <Button variant="ghost" aria-pressed={panel === "players"} onClick={() => setPanel(panel === "players" ? null : "players")}>
+          <Button variant="ghost" aria-pressed={!panel && !inlineChat} onClick={() => showPanel(null)}><History size={16} /> History</Button>
+          {!compact && <Button variant="ghost" className="chat-trigger" aria-pressed={chatOpen}
+            onClick={() => setChatOpen(!chatOpen)}>{chatLabel}</Button>}
+          <Button variant="ghost" className="players-tab" aria-pressed={!inlineChat && panel === "players"} onClick={() => showPanel(!inlineChat && panel === "players" ? null : "players")}>
             <UsersRound size={16} /> Players ({room.members.length})
           </Button>
-          <Button variant="ghost" aria-pressed={panel === "invite"} onClick={() => setPanel(panel === "invite" ? null : "invite")}>
+          <Button variant="ghost" aria-pressed={!inlineChat && panel === "invite"} onClick={() => showPanel(!inlineChat && panel === "invite" ? null : "invite")}>
             <Link2 size={16} /> Invite
           </Button>
         </div>}
-        {game && <div className="history-slot" hidden={Boolean(playing && panel)}><ActionHistoryPanel key={game.id} game={game} /></div>}
-        <section className="surface content-panel invite-panel" hidden={Boolean(playing && panel !== "invite")}>
+        <RoomChat open={chatOpen} drawer={compact} yourTurn={Boolean(game?.legal)} members={room.members}
+          playerId={playerId} messages={messages} send={sendMessage} presence={presence} />
+        {game && <div className="history-slot" hidden={inlineChat || Boolean(playing && panel)}><ActionHistoryPanel key={game.id} game={game} /></div>}
+        <section className="surface content-panel invite-panel" hidden={inlineChat || Boolean(playing && panel !== "invite")}>
           <h2><Link2 size={17} /> Invitation</h2>
           <div className="invite-code"><span className="muted">Room code</span><strong>{room.code}</strong></div>
           <Button variant="outline" className="invite-button" onClick={() => void perform(async () => {
@@ -99,10 +125,9 @@ export default function Room({ roomId, playerId }: { roomId: string; playerId: s
           <input className={actionError === "Copy the invitation address below." ? "input" : "sr-only"} tabIndex={actionError === "Copy the invitation address below." ? 0 : -1}
             aria-label="Invitation address" readOnly value={invitation} onFocus={(event) => event.currentTarget.select()} />
         </section>
-        <section className="surface content-panel players-panel" hidden={Boolean(playing && panel !== "players")}>
+        <section className="surface content-panel players-panel" hidden={inlineChat || Boolean(playing && panel !== "players")}>
           <div className="players-heading">
-            <h2>Players</h2><span className="presence"><span className={`live-dot ${connection}`} />
-              {connection === "live" ? `${connected} online` : connection === "connecting" ? "Connecting…" : "Reconnecting…"}</span>
+            <h2>Players</h2>{presence}
           </div>
           <ul className="players-list" tabIndex={0} aria-label="Seated players">
             {room.members.map((player) => <li key={player.id}>
@@ -116,4 +141,5 @@ export default function Room({ roomId, playerId }: { roomId: string; playerId: s
       </aside>
     </div>
   </main>
+  return <Dialog.Root open={compact && chatOpen} onOpenChange={setChatOpen}>{content}</Dialog.Root>
 }
