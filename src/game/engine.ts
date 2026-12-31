@@ -48,6 +48,7 @@ function finish(state: GameState, now: number, runoutFrom?: Street) {
 const nextStreet = { preflop: "flop", flop: "turn", turn: "river" } as const
 
 function advance(state: GameState, after: number, now: number) {
+  delete state.timebankActive
   if (state.players.filter((player) => !player.folded).length === 1) {
     finish(state, now)
     return
@@ -93,9 +94,12 @@ export function deal(
   }
   const blinds = blindsForDeal(seats, rules, now, previous)
   const handTimeSeconds = rules.handTimeSeconds ?? undefined
+  const timebank = handTimeSeconds === undefined ? rules.timebank ?? undefined : undefined
+  const remainingUses = new Map(previous?.players.map((player) => [player.id, player.timebankLeft]))
   const players: HandPlayer[] = seats.map(({ id, seat, stack }) => ({
     id, seat, stack, cards: [], folded: stack === 0, committed: 0, streetChips: 0, actedAt: null,
     handTimeLeftMs: handTimeSeconds === undefined ? undefined : handTimeSeconds * 1000,
+    timebankLeft: timebank ? remainingUses.get(id) ?? timebank.uses : undefined,
   }))
   const active = players.filter((player) => player.stack > 0)
   if (active.length < 2 || seats.length > 9 || new Set(seats.map((player) => player.id)).size !== seats.length
@@ -120,7 +124,7 @@ export function deal(
   commit(small, blinds.smallBlind)
   commit(big, blinds.bigBlind)
   const state: GameState = {
-    handTimeSeconds,
+    handTimeSeconds, timebank,
     idle: previous?.idle || rules.idleMode ? { seenAt: now, remainingMs: turnMs } : undefined,
     ...blinds, players, dealer: dealer.seat, smallBlindSeat: small.seat, bigBlindSeat: big.seat,
     phase: "preflop", hand: (previous?.hand ?? 0) + 1, board: [], deck,
@@ -166,6 +170,27 @@ function applyAction(
 
 export function act(state: GameState, id: string, action: PlayerAction, now: number) {
   return applyAction(syncTurn(state, now, id), id, action, now, false)
+}
+
+export function useTimebank(original: GameState, id: string, now: number): GameState {
+  const state = syncTurn(original, now, id)
+  if (!legalActions(state, id)) throw new InvalidAction("It is not your turn")
+  if (state.deadline === null || now >= state.deadline) throw new InvalidAction("Turn expired")
+  const { timebank } = state
+  const player = state.players.find((candidate) => candidate.id === id)!
+  const remaining = player.timebankLeft ?? 0
+  if (!timebank || remaining <= 0) throw new InvalidAction("No timebank uses left")
+  if (state.timebankActive) throw new InvalidAction("Timebank already used this turn")
+  const deadline = state.deadline + timebank.seconds * 1000
+  return {
+    ...state,
+    deadline,
+    timebankActive: true,
+    players: state.players.map((candidate) => candidate === player
+      ? { ...player, timebankLeft: remaining - 1 }
+      : candidate),
+    idle: state.idle && { seenAt: now, remainingMs: deadline - now },
+  }
 }
 
 export function tick(original: GameState, now: number, random: RandomIndex, viewerId?: string) {

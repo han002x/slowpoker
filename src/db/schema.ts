@@ -41,6 +41,7 @@ export const rooms = pgTable("rooms", {
   blindInterval: integer("blind_interval").notNull().default(10),
   idleMode: boolean("idle_mode").notNull().default(false),
   handTimeSeconds: integer("hand_time_seconds"),
+  timebank: jsonb().$type<RoomSettings["timebank"]>(),
   currentGameId: uuid("current_game_id").references((): AnyPgColumn => games.id),
 })
 

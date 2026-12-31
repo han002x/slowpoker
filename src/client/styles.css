@@ -1577,6 +1577,7 @@ td small { display: block; color: var(--muted); font-size: .72rem; }
 
 .controls-3d { position: relative; }
 .controls-result { border-color: var(--gold); }
+.timebank-button { justify-self: start; min-height: 32px; font-size: .8rem; }
 
 .controls-heading,
 .players-heading {
