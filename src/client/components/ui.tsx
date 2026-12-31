@@ -5,7 +5,9 @@ import { clsx } from "clsx"
 import { X } from "lucide-react"
 import type { ComponentProps, ReactNode } from "react"
 import { twMerge } from "tailwind-merge"
+import { isPresetAvatar } from "../../shared/avatars"
 import type { Profile } from "../../shared/contracts"
+import { PresetAvatarArt } from "./PresetAvatarArt"
 
 const buttonVariants = cva("button", {
   variants: { variant: { default: "button-primary", outline: "button-outline", ghost: "button-ghost", danger: "button-danger" } },
@@ -40,8 +42,14 @@ export function Dialog({ open, onOpenChange, title, description, children }: {
 export function Avatar({ player, online, className = "" }: {
   player: Pick<Profile, "name" | "avatar">; online?: boolean; className?: string
 }) {
+  if (isPresetAvatar(player.avatar)) {
+    return <span className={clsx("avatar", "avatar-preset", className)} data-avatar={player.avatar} aria-hidden="true">
+      <PresetAvatarArt id={player.avatar} />
+      {online && <span className="avatar-online" />}
+    </span>
+  }
   const initials = [...player.name.trim().split(/\s+/).slice(0, 2).map((word) => [...word][0])].join("").toUpperCase()
-  return <span className={`avatar avatar-${player.avatar} ${className}`} aria-hidden="true">
+  return <span className={clsx("avatar", `avatar-${player.avatar}`, className)} data-avatar={player.avatar} aria-hidden="true">
     {initials}
     {online && <span className="avatar-online" />}
   </span>

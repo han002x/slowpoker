@@ -1,6 +1,6 @@
 import { Volume2, VolumeX } from "lucide-react"
 import { memo } from "react"
-import type { CSSProperties } from "react"
+import type { CSSProperties, ReactNode } from "react"
 import type { PlayerAction } from "../../../game/types"
 import type { GameView, Member } from "../../../shared/contracts"
 import { PlayingCard } from "../../components/cards"
@@ -120,6 +120,7 @@ export const Table = memo(function Table({
   online,
   runout,
   decisionTimeMs,
+  footer,
 }: {
   display: ChipDisplay
   game: GameView | null
@@ -127,7 +128,8 @@ export const Table = memo(function Table({
   playerId: string
   online: string[]
   runout: RunoutPresentation
-  decisionTimeMs: number
+  decisionTimeMs: number | null
+  footer?: ReactNode
 }) {
   const [soundEnabled, toggleSound] = useSoundEnabled()
   const seats = game?.players ?? members
@@ -368,7 +370,7 @@ export const Table = memo(function Table({
               ) : null}
 
               <div className="seat-badge">
-                {active && game?.deadline !== null && game?.deadline !== undefined && (
+                {active && game?.deadline !== null && game?.deadline !== undefined && decisionTimeMs !== null && (
                   <SeatTimerRing
                     key={`${game.version}:${game.deadline}`}
                     deadline={game.deadline}
@@ -418,6 +420,7 @@ export const Table = memo(function Table({
           )
         })}
       </div>
+      {footer}
     </section>
   )
 })

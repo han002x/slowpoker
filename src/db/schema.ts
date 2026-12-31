@@ -39,7 +39,6 @@ export const rooms = pgTable("rooms", {
   bigBlind: integer("big_blind").notNull(),
   blindMode: text("blind_mode").$type<RoomSettings["blindMode"]>().notNull().default("fixed"),
   blindInterval: integer("blind_interval").notNull().default(10),
-  idleMode: boolean("idle_mode").notNull().default(false),
   handTimeSeconds: integer("hand_time_seconds"),
   currentGameId: uuid("current_game_id").references((): AnyPgColumn => games.id),
 })
