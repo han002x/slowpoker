@@ -505,6 +505,7 @@ td small { display: block; color: var(--muted); font-size: .72rem; }
   font-variant-numeric: tabular-nums;
 }
 
+.stage-unit-toggle,
 .stage-sound-toggle {
   display: inline-grid;
   place-items: center;
@@ -517,6 +518,17 @@ td small { display: block; color: var(--muted); font-size: .72rem; }
   color: var(--muted);
   transition: color .16s ease, border-color .16s ease, background-color .16s ease;
 }
+.stage-unit-toggle {
+  width: 34px;
+  font-size: .7rem;
+  font-weight: 800;
+}
+.stage-unit-toggle[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--selected);
+}
+.stage-unit-toggle:hover,
 .stage-sound-toggle:hover {
   color: var(--ink);
   border-color: var(--muted);
@@ -1241,8 +1253,7 @@ td small { display: block; color: var(--muted); font-size: .72rem; }
 
 .seat-badge .avatar { width: 30px; height: 30px; font-size: .6rem; }
 .seat-copy { min-width: 0; }
-.seat-copy strong,
-.seat-stack {
+.seat-copy strong {
   display: block;
   max-width: 84px;
   overflow: hidden;
@@ -1251,6 +1262,8 @@ td small { display: block; color: var(--muted); font-size: .72rem; }
   font-size: .73rem;
 }
 .seat-stack {
+  display: block;
+  white-space: nowrap;
   color: var(--muted);
   font-size: .68rem;
   font-weight: 700;
@@ -1745,9 +1758,8 @@ td small { display: block; color: var(--muted); font-size: .72rem; }
 }
 
 .raise-amount-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
+  display: inline-grid;
+  line-height: 1.1;
   font-variant-numeric: tabular-nums;
 }
 
@@ -2058,7 +2070,7 @@ td small { display: block; color: var(--muted); font-size: .72rem; }
   .raise-console { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); align-items: center; gap: 9px; padding: 6px 8px; }
   .raise-slider:only-child { grid-column: 1 / -1; }
   .raise-presets { flex-wrap: nowrap; }
-  .preset-pill-3d { padding-inline: 5px; white-space: nowrap; }
+  .preset-pill-3d { padding-inline: 5px; }
   .result-list { max-height: clamp(51px, 10dvh, 105px); overflow-y: auto; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .result-plaque:only-child { grid-column: 1 / -1; }
   .result-plaque { padding: 5px 8px; }
@@ -2260,7 +2272,7 @@ td small { display: block; color: var(--muted); font-size: .72rem; }
     border-radius: var(--control-radius);
   }
   .seat-badge .avatar { width: 21px; height: 21px; font-size: .46rem; border-radius: 6px; }
-  .seat-copy strong, .seat-stack { max-width: clamp(28px, 10vw, 48px); font-size: .58rem; }
+  .seat-copy strong { max-width: clamp(28px, 10vw, 48px); font-size: .58rem; }
   .seat-stack { font-size: .54rem; }
   .dealer-button { width: 15px; height: 15px; font-size: .5rem; left: calc(100% - 6px); top: -5px; }
   .dealer-puck-face { width: 11px; height: 11px; }
@@ -2274,7 +2286,7 @@ td small { display: block; color: var(--muted); font-size: .72rem; }
   .countdown-meter { width: 38px; }
   .raise-console { gap: 7px; padding: 7px; }
   .raise-slider { grid-template-columns: 76px minmax(0, 1fr); gap: 7px; }
-  .raise-amount-chip { gap: 4px; }
+  .raise-amount-chip { gap: 2px; }
   .raise-track-row { grid-template-columns: 44px minmax(0, 1fr) 44px; gap: 5px; }
   .raise-sheet .raise-amount-chip strong { font-size: 1.15rem; }
   .raise-sheet .raise-caption { display: none; }
@@ -2326,7 +2338,7 @@ td small { display: block; color: var(--muted); font-size: .72rem; }
   .street-progress { display: none; }
   .stage-heading { grid-template-columns: 1fr auto; }
   .seat-badge { min-width: 46px; padding: 3px 5px 3px 3px; }
-  .seat-copy strong, .seat-stack { max-width: 32px; }
+  .seat-copy strong { max-width: 32px; }
   .seat-equity-outs { display: none; }
 }
 
@@ -2345,7 +2357,6 @@ td small { display: block; color: var(--muted); font-size: .72rem; }
   }
   .seat-bet .chip-3d { width: 9px; height: 6px; }
   .seat-bet .chip-3d + .chip-3d { display: none; }
-  .seat-stack { max-width: none; }
   .table-seat:is([data-bet-dir="down-left"], [data-bet-dir="up-left"]) :is(.dealer-button, .blind-token) {
     left: auto;
     right: calc(100% - 6px);
@@ -2419,7 +2430,8 @@ td small { display: block; color: var(--muted); font-size: .72rem; }
 @media (max-width: 530px) {
   .room-playing .seat-badge .avatar { display: none; }
   .room-playing .seat-badge { justify-content: center; text-align: center; padding-inline: 4px; }
-  .room-playing .seat-copy strong, .room-playing .seat-stack { max-width: 48px; font-size: .68rem; }
+  .room-playing .seat-copy strong { max-width: 48px; font-size: .68rem; }
+  .room-playing .seat-stack { font-size: .63rem; }
   .room-playing .seat-bet { justify-content: center; }
   .room-playing .stage-heading { padding-top: 7px; }
   .room-playing :is(.card-regular, .card-hero) .card-rank {
@@ -2462,6 +2474,7 @@ td small { display: block; color: var(--muted); font-size: .72rem; }
   [data-seats="9"] .seat-badge .avatar { display: none; }
   [data-seats="9"] .seat-badge { min-width: 50px; justify-content: center; text-align: center; padding-inline: 4px; }
   [data-seats="9"] .seat-bet { justify-content: center; }
+  [data-seats="9"] .seat-stack { font-size: min(.63rem, 2.75cqw); }
   [data-seats="9"] .seat-copy strong { max-width: 100%; }
 }
 @media (max-width: 860px), (max-height: 599px) {

@@ -8,11 +8,13 @@ import { chips, formatError } from "../../lib/api"
 import { navigate } from "../../lib/navigation"
 import { Controls } from "./Controls"
 import { Table } from "./Table"
+import { formatBigBlinds, useChipDisplay } from "./useChipDisplay"
 import { useRoom } from "./useRoom"
 import { useRunout } from "./useRunout"
 
 export default function Room({ roomId, playerId }: { roomId: string; playerId: string }) {
   const { room, game, error, online, connection, refresh, start, submit } = useRoom(roomId)
+  const display = useChipDisplay(game?.bigBlind)
   const runout = useRunout(game, playerId)
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState("")
@@ -61,8 +63,8 @@ export default function Room({ roomId, playerId }: { roomId: string; playerId: s
     <ErrorText>{actionError || error}</ErrorText>
     <div className="room-grid">
       <div className="table-column">
-        <Table game={game} members={room.members} playerId={playerId} online={online} runout={runout} decisionTimeMs={decisionTimeMs} />
-        {game ? <Controls key={`${game.id}:${game.version}`} game={game} playerId={playerId} busy={busy} runout={runout} decisionTimeMs={decisionTimeMs}
+        <Table display={display} game={game} members={room.members} playerId={playerId} online={online} runout={runout} decisionTimeMs={decisionTimeMs} />
+        {game ? <Controls display={display} key={`${game.id}:${game.version}`} game={game} playerId={playerId} busy={busy} runout={runout} decisionTimeMs={decisionTimeMs}
           onAction={(action) => void perform(() => submit(game, action))} />
           : room.game ? <p className="muted" role="status">Loading the current hand…</p> : null}
         {canStart && <section className="surface controls">
@@ -111,7 +113,7 @@ export default function Room({ roomId, playerId }: { roomId: string; playerId: s
               {player.id === room.hostId && <small>Host</small>}
             </li>)}
           </ul>
-          <p className="muted seats-open">{room.capacity - room.members.length} open seats · {chips.format(room.startingChips)} starting chips</p>
+          <p className="muted seats-open">{room.capacity - room.members.length} open seats · {chips.format(room.startingChips)} starting chips ({formatBigBlinds(room.startingChips, room.bigBlind)})</p>
         </section>
       </aside>
     </div>

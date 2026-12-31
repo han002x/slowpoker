@@ -9,6 +9,7 @@ import { BlindToken, ChipStack, DealerPuck } from "../../components/chips"
 import { Avatar } from "../../components/ui"
 import { chips } from "../../lib/api"
 import { useSoundEnabled } from "../../lib/sound"
+import type { ChipDisplay } from "./useChipDisplay"
 import type { RunoutPresentation } from "./useRunout"
 
 const positions: Record<number, [number, number][]> = {
@@ -113,12 +114,14 @@ function wasDealtByRunout(index: number, game: GameView): boolean {
 
 export const Table = memo(function Table({
   game,
+  display,
   members,
   playerId,
   online,
   runout,
   decisionTimeMs,
 }: {
+  display: ChipDisplay
   game: GameView | null
   members: Member[]
   playerId: string
@@ -189,6 +192,14 @@ export const Table = memo(function Table({
             <span className="stage-hand">Hand {game.hand}</span>
             <button
               type="button"
+              className="stage-unit-toggle"
+              aria-label="Show amounts in big blinds"
+              aria-pressed={display.showBB}
+              title={display.showBB ? "Show exact chips" : "Show amounts in big blinds"}
+              onClick={display.toggle}
+            >BB</button>
+            <button
+              type="button"
               className="stage-sound-toggle"
               aria-label={soundEnabled ? "Mute table sound" : "Unmute table sound"}
               aria-pressed={!soundEnabled}
@@ -231,7 +242,7 @@ export const Table = memo(function Table({
                 />
                 <span className="pot-label">Pot</span>
                 <strong key={`pot-val-${game.pot}`} className="pot-value">
-                  {chips.format(game.pot)}
+                  {display.format(game.pot)}
                 </strong>
               </div>
               <div className="community" aria-label="Community cards">
@@ -370,12 +381,12 @@ export const Table = memo(function Table({
                   <strong title={player.name}>
                     {guestCode ? <><span className="guest-prefix">Guest </span>{guestCode}</> : label}
                   </strong>
-                  {displayStack !== undefined && <span className="seat-stack">{chips.format(displayStack)}</span>}
+                  {displayStack !== undefined && <span className="seat-stack">{display.format(displayStack)}</span>}
                   {current && current.streetChips > 0 && (
                     <span className="seat-bet" title="Street contribution" key={`${game?.phase}-${current.streetChips}`}>
                       <ChipStack amount={current.streetChips} size="sm" maxChips={4} />
                       <span className="sr-only">Street contribution</span>
-                      <span>{chips.format(current.streetChips)}</span>
+                      <span>{display.format(current.streetChips)}</span>
                     </span>
                   )}
                 </div>
