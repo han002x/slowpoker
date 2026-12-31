@@ -28,6 +28,7 @@ test("eight guests join, play an all-in hand, and see their results", async ({ b
     await dialog.getByLabel("Seats").selectOption("8")
     await dialog.getByLabel("Starting chips").fill("20")
     await dialog.getByRole("button", { name: "Create room" }).click()
+    await host.getByRole("button", { name: "Room details" }).click()
     const invitation = await host.getByLabel("Invitation address").inputValue()
     await Promise.all(guests.map(async ({ page }) => {
       await page.goto(invitation)
@@ -35,6 +36,7 @@ test("eight guests join, play an all-in hand, and see their results", async ({ b
       await expect(page.getByRole("heading", { name: "Eight-seat QA" })).toBeVisible()
     }))
     await expect(host.getByText("8 online", { exact: true })).toBeVisible()
+    await host.getByRole("button", { name: "Close room details" }).click()
     const start = host.waitForResponse((response) => response.url().endsWith("/start") && response.ok())
     await host.getByRole("button", { name: "Start game", exact: true }).click()
     const { gameId } = await (await start).json()
@@ -76,9 +78,11 @@ test("eight guests join, play an all-in hand, and see their results", async ({ b
     await expect(profilePage.getByRole("heading", { name: renamed })).toBeVisible()
     await profilePage.close()
     const observer = guests[0].page
+    await observer.getByRole("button", { name: "Room details" }).click()
     await observer.getByRole("button", { name: "Players (8)" }).click()
     await expect(observer.getByRole("list", { name: "Seated players" }).getByText(renamed)).toBeVisible()
     await observer.getByRole("button", { name: "History", exact: true }).click()
+    await observer.getByRole("button", { name: "Close room details" }).click()
     await expect(observer.getByTestId("opponent-seat").getByText(renamed)).toBeVisible({ timeout: 3000 })
 
     let game = await (await host.request.get(gameUrl)).json() as GameView
@@ -97,10 +101,12 @@ test("eight guests join, play an all-in hand, and see their results", async ({ b
     expect(game.result?.awards.reduce((sum, award) => sum + award.chips, 0)).toBe(160)
     expect(game.players.reduce((sum, player) => sum + player.stack, 0)).toBe(160)
     const resultHeading = game.phase === "completed" ? "Game complete" : "Hand complete"
-    await Promise.all(players.map(async ({ page }) => {
+    await Promise.all(players.map(async ({ page }, index) => {
       await expect(page.getByRole("heading", { name: resultHeading })).toBeVisible()
       await expect(page.locator(".community .card-revealed")).toHaveCount(5)
+      if (index < 2) await page.getByRole("button", { name: "Room details" }).click()
       await expect(page.getByRole("region", { name: "Action history" }).getByRole("listitem")).toHaveCount(8)
+      if (index < 2) await page.getByRole("button", { name: "Close room details" }).click()
     }))
 
     await host.getByRole("button", { name: "Room leaderboard" }).click()

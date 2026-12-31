@@ -1,11 +1,12 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, spyOn, test } from "bun:test"
 import { legalActions } from "../src/game/betting"
-import { nextClockCheck } from "../src/game/clocks"
-import { shuffledDeck } from "../src/game/deck"
-import { act, deal, runoutDurationMs, showdownMs, tick, turnMs } from "../src/game/engine"
+import { isClockPaused, nextClockCheck } from "../src/game/clocks"
+import { secureIndex, shuffledDeck } from "../src/game/deck"
+import { act, deal, runoutDurationMs, showdownMs, tick } from "../src/game/engine"
 import { computeAllInEquity, encodeCard, scoreSeven } from "../src/game/equity"
 import { compareRanks, evaluate } from "../src/game/evaluator"
 import { settlePots } from "../src/game/pots"
+import { ranks, suits } from "../src/game/types"
 import type { Card, GameState, HandPlayer, PlayerAction } from "../src/game/types"
 
 const blinds = { smallBlind: 5, bigBlind: 10 }
@@ -14,6 +15,35 @@ const seats = (...stacks: number[]) => stacks.map((stack, seat) => ({ id: String
 const actor = (state: GameState) => state.players.find((player) => player.seat === state.actor)!.id
 const play = (state: GameState, action: PlayerAction) => act(state, actor(state), action, 1).state
 const cards = (text: string) => text.split(" ") as Card[]
+
+describe("deck shuffling", () => {
+  test("rejects the first word in the incomplete block and accepts the last usable word", () => {
+    // The last 48 of the 2^32 possible words cannot be split evenly among 52 indices.
+    const words = [4_294_967_248, 4_294_967_247]
+    const randomValues = spyOn(crypto, "getRandomValues").mockImplementation((sample: ArrayBufferView | null) => {
+      if (!(sample instanceof Uint32Array) || !words.length) throw new Error("Unexpected random draw")
+      sample[0] = words.shift()!
+      return sample
+    })
+    try {
+      expect(secureIndex(52)).toBe(51)
+      expect(randomValues).toHaveBeenCalledTimes(2)
+    } finally {
+      randomValues.mockRestore()
+    }
+  })
+
+  test("shuffles all 52 cards with a shrinking range that includes the current index", () => {
+    const expected = suits.flatMap((suit) => ranks.map((rank): Card => `${rank}${suit}`))
+    const bounds: number[] = []
+    const shuffled = shuffledDeck((max) => {
+      bounds.push(max)
+      return bounds.length === 1 ? 0 : max - 1
+    })
+    expect(bounds).toEqual(Array.from({ length: 51 }, (_, i) => 52 - i))
+    expect(shuffled).toEqual(["As", ...expected.slice(1, -1), "2c"])
+  })
+})
 
 describe("hand evaluation", () => {
   test.each([
@@ -34,17 +64,19 @@ describe("hand evaluation", () => {
 })
 
 describe("game transitions", () => {
-  test("deals distinct cards, posts blinds and rotates the heads-up button", () => {
+  test("shuffles each hand, posts blinds and rotates the heads-up button", () => {
     const state = deal(seats(100, 100), blinds, 0, fixed)
-    expect(new Set(shuffledDeck(fixed)).size).toBe(52)
+    expect(state.players.map((player) => player.cards)).toEqual([cards("As Qs"), cards("2c Ks")])
     expect([state.dealer, state.smallBlindSeat, state.bigBlindSeat, state.actor]).toEqual([0, 0, 1, 0])
     expect(state.players.map((player) => player.stack)).toEqual([95, 90])
     const ended = play(state, { type: "fold" })
     expect(ended.result?.pot).toBe(10)
     expect(ended.result?.players.map((player) => player.net)).toEqual([-5, 5])
     expect(ended.result?.showdown).toBe(false)
-    const next = tick(ended, ended.deadline!, fixed).state
+    const next = tick(ended, ended.deadline!, (max) => max - 1).state
     expect([next.hand, next.dealer, next.actor]).toEqual([2, 1, 1])
+    expect(next.players.map((player) => player.cards)).toEqual([cards("As Qs"), cards("Ks Js")])
+    expect(next.deck).toHaveLength(48)
   })
 
   test("checks the big blind option, opens postflop left of the button and runs to showdown", () => {
@@ -60,22 +92,29 @@ describe("game transitions", () => {
         state = play(play(state, { type: "check" }), { type: "check" })
       }
     }
+    expect(state.board).toEqual(cards("8s 7s 6s 4s 2s"))
+    expect(state.deck).toHaveLength(38)
+    expect(new Set([...state.deck, ...state.board, ...state.players.flatMap((player) => player.cards)]).size).toBe(49)
     expect(state.players.reduce((sum, player) => sum + player.stack, 0)).toBe(300)
     expect(tick(state, state.deadline!, fixed).state.dealer).toBe(1)
   })
 
   test("rejects stale turns, invalid actions and raises below the full minimum", () => {
-    const state = deal(seats(100, 100, 100), blinds, 0, fixed)
+    const timed = { ...blinds, handTimeSeconds: 45 }
+    const state = deal(seats(100, 100, 100), timed, 0, fixed)
     expect(() => act(state, "1", { type: "fold" }, 1)).toThrow("turn")
-    expect(() => act(state, "0", { type: "fold" }, turnMs)).toThrow("expired")
+    expect(() => act(state, "0", { type: "fold" }, 45_000)).toThrow("expired")
     expect(() => play(state, { type: "check" })).toThrow()
     expect(() => play(state, { type: "raise", amount: 19 })).toThrow()
     const raised = play(state, { type: "raise", amount: 30 })
     expect(legalActions(raised, "1")?.raise?.min).toBe(50)
     expect(state.bet).toBe(10)
-    expect(tick(state, turnMs, fixed).event).toMatchObject({ action: { type: "fold" }, automatic: true })
-    const unraised = play(play(deal(seats(100, 100), blinds, 0, fixed), { type: "call" }), { type: "check" })
+    expect(tick(state, 45_000, fixed).event).toMatchObject({ action: { type: "fold" }, automatic: true })
+    const unraised = play(play(deal(seats(100, 100), timed, 0, fixed), { type: "call" }), { type: "check" })
     expect(tick(unraised, unraised.deadline!, fixed).event?.action.type).toBe("check")
+    const unlimited = deal(seats(100, 100), blinds, 0, fixed)
+    expect(unlimited.deadline).toBeNull()
+    expect(tick(unlimited, 10_000_000, fixed).event).toBeNull()
   })
 
   test("a short all-in alone leaves the raiser closed while cumulative short all-ins reopen", () => {
@@ -147,28 +186,52 @@ test("seeded tables conserve chips on every transition across different table si
   }
 })
 
-describe("tournament and idle clocks", () => {
-  test("an idle hand clock preserves unused time and resolves exhausted turns without the actor", () => {
-    const start = deal(seats(100, 100), { ...blinds, idleMode: true, handTimeSeconds: 8 }, 0, fixed)
-    const running = tick(start, 2_000, fixed, "0").state
-    const confirmed = tick(running, 7_000, fixed, "0").state
-    const paused = tick(confirmed, 17_000, fixed, "1").state
-    expect(paused.deadline).toBeNull()
-    expect(paused.idle?.remainingMs).toBe(3_000)
-    const resumed = tick(paused, 50_000, fixed, "0").state
-    const called = act(resumed, "0", { type: "call" }, 51_000).state
-    const flop = act(called, "1", { type: "check" }, 52_000).state
-    const backToHost = act(flop, "1", { type: "check" }, 52_000).state
-    expect(backToHost.idle?.remainingMs).toBe(2_000)
-    const hostTurn = tick(backToHost, 60_000, fixed, "0").state
-    expect(hostTurn.deadline).toBe(62_000)
-    const expired = tick(hostTurn, 62_000, fixed, "0")
-    expect(expired.event).toMatchObject({ automatic: true, action: { type: "check" } })
-    const raised = act(expired.state, "1", { type: "raise", amount: 10 }, 62_000).state
-    expect(nextClockCheck(raised, "1")).toBe(62_000)
-    expect(tick(raised, 62_000, fixed, "1").event).toMatchObject({
-      automatic: true, playerId: "0", action: { type: "fold" },
+describe("tournament and turn clocks", () => {
+  test("a turn clock resets on every action, including subsequent turns after a timeout check", () => {
+    const start = deal(seats(100, 100), { ...blinds, handTimeSeconds: 8 }, 0, fixed)
+    expect(start.deadline).toBe(8_000)
+    const called = act(start, "0", { type: "call" }, 5_000).state
+    expect(called.deadline).toBe(13_000)
+    const flop = act(called, "1", { type: "check" }, 6_000).state
+    expect(flop.phase).toBe("flop")
+    expect(flop.actor).toBe(1)
+    expect(flop.deadline).toBe(14_000)
+
+    // Seat 1 times out on the flop and auto-checks; seat 0 gets a fresh 8s clock.
+    const timedOutCheck = tick(flop, 14_000, fixed, "0")
+    expect(timedOutCheck.event).toMatchObject({ automatic: true, playerId: "1", action: { type: "check" } })
+    expect(timedOutCheck.state.actor).toBe(0)
+    expect(timedOutCheck.state.deadline).toBe(22_000)
+
+    // Seat 0 checks to reach the turn; seat 1 gets a fresh 8s clock and can freely raise instead of auto-checking.
+    const turn = act(timedOutCheck.state, "0", { type: "check" }, 16_000).state
+    expect(turn.phase).toBe("turn")
+    expect(turn.actor).toBe(1)
+    expect(turn.deadline).toBe(24_000)
+    expect(tick(turn, 23_999, fixed, "0").event).toBeNull()
+    const bet = act(turn, "1", { type: "raise", amount: 10 }, 20_000).state
+    expect(bet.actor).toBe(0)
+    expect(bet.deadline).toBe(28_000)
+
+    // Seat 0 calls, reaching the river; seat 1 times out checking again, seat 0 bets,
+    // and seat 1 still receives a full 8s clock before auto-folding on timeout.
+    const river = act(bet, "0", { type: "call" }, 21_000).state
+    expect(river.phase).toBe("river")
+    expect(river.deadline).toBe(29_000)
+    const riverCheck = tick(river, 29_000, fixed, "0")
+    expect(riverCheck.event).toMatchObject({ automatic: true, playerId: "1", action: { type: "check" } })
+    const raised = act(riverCheck.state, "0", { type: "raise", amount: 10 }, 30_000).state
+    expect(raised.actor).toBe(1)
+    expect(raised.deadline).toBe(38_000)
+    expect(nextClockCheck(raised, "0")).toBe(38_000)
+    expect(tick(raised, 37_999, fixed, "0").event).toBeNull()
+    const folded = tick(raised, 38_000, fixed, "0")
+    expect(folded.event).toMatchObject({
+      automatic: true, playerId: "1", action: { type: "fold" },
     })
+    const nextHand = tick(folded.state, folded.state.deadline!, fixed).state
+    expect(nextHand.hand).toBe(2)
+    expect(nextHand.deadline).toBe(folded.state.deadline! + 8_000)
   })
 
   test("doubles after each group of completed hands and uses the level for raises", () => {
@@ -179,13 +242,13 @@ describe("tournament and idle clocks", () => {
       expect([state.smallBlind, state.bigBlind, state.minRaise]).toEqual([big / 2, big, big])
       expect(legalActions(state, actor(state))?.raise?.min).toBe(big * 2)
       expect(state.players.find((player) => player.seat === state.bigBlindSeat)?.streetChips).toBe(big)
-      const ended = act(state, actor(state), { type: "fold" }, state.deadline! - 1).state
+      const ended = act(state, actor(state), { type: "fold" }, 1000).state
       state = tick(ended, ended.deadline!, fixed).state
     }
   })
 
   test("time levels catch up only at the deal, even after long gaps", () => {
-    const state = deal(seats(1000, 1000), { ...blinds, blindMode: "minutes", blindInterval: 1 }, 5000, fixed)
+    const state = deal(seats(1000, 1000), { ...blinds, blindMode: "minutes", blindInterval: 1, handTimeSeconds: 45 }, 5000, fixed)
     const ended = act(state, actor(state), { type: "fold" }, 6000).state
     expect(tick(ended, 64_999, fixed).state.bigBlind).toBe(10)
     const next = tick(ended, 65_000, fixed).state
@@ -199,35 +262,45 @@ describe("tournament and idle clocks", () => {
     expect(capped.result?.players.reduce((sum, p) => sum + p.stack, 0)).toBe(2000)
   })
 
-  test("waits for the actor, freezes remaining time, and excludes pauses from blind levels", () => {
-    const state = deal(seats(1000, 1000), { ...blinds, idleMode: true, blindMode: "minutes", blindInterval: 1 }, 0, fixed)
+  test("unlimited player time never expires turns and excludes away pauses from timed blind levels", () => {
+    const state = deal(seats(1000, 1000), { ...blinds, blindMode: "minutes", blindInterval: 1 }, 0, fixed)
     expect(state.deadline).toBeNull()
+    expect(isClockPaused(state)).toBe(true)
     expect(tick(state, 100_000, fixed, "1").state).toBe(state)
     const running = tick(state, 120_000, fixed, "0").state
-    expect(running.deadline).toBe(165_000)
+    expect(running.deadline).toBeNull()
+    expect(isClockPaused(running)).toBe(false)
     const seen = tick(running, 125_000, fixed, "0").state
     const paused = tick(seen, 180_000, fixed, "1").state
     expect(paused.deadline).toBeNull()
-    expect(paused.idle?.remainingMs).toBe(40_000)
+    expect(isClockPaused(paused)).toBe(true)
     const resumed = tick(paused, 300_000, fixed, "0").state
-    expect(resumed.deadline).toBe(340_000)
+    expect(resumed.deadline).toBeNull()
+    expect(isClockPaused(resumed)).toBe(false)
     expect(tick(seen, 300_000, fixed, "0").state).toEqual(resumed)
     const ended = act(resumed, "0", { type: "fold" }, 301_000).state
     const next = tick(ended, ended.deadline!, fixed, "0").state
     expect(next.bigBlind).toBe(10)
     expect(next.deadline).toBeNull()
+    expect(isClockPaused(next)).toBe(true)
     expect(next.actor).toBe(1)
     const afterAbsence = tick(ended, 900_000, fixed, "1").state
     expect(afterAbsence.bigBlind).toBe(10)
-    expect(afterAbsence.deadline).toBe(900_000 + turnMs)
+    expect(afterAbsence.deadline).toBeNull()
+    expect(isClockPaused(afterAbsence)).toBe(false)
+
+    let active = afterAbsence
+    for (let time = 905_000; time <= 960_000; time += 5_000) {
+      const stepped = tick(active, time, fixed, "1")
+      expect(stepped.event).toBeNull()
+      active = stepped.state
+    }
+    const done = act(active, "1", { type: "fold" }, 960_000).state
+    expect(tick(done, done.deadline!, fixed, "0").state.bigBlind).toBe(20)
   })
 
-  test("an online player can still time out, and chip amounts are captured before settlement", () => {
-    const first = deal(seats(100, 100), { ...blinds, idleMode: true }, 0, fixed)
-    let active = first
-    for (let time = 0; time < turnMs; time += 5000) active = tick(active, time, fixed, "0").state
-    expect(tick(active, turnMs, fixed, "1").event).toBeNull()
-    expect(tick(active, turnMs, fixed, "0").event).toMatchObject({ action: { type: "fold" }, automatic: true })
+  test("chip amounts are captured before settlement on all-in calls", () => {
+    const first = deal(seats(100, 100), blinds, 0, fixed)
     const shove = act(first, "0", { type: "all_in" }, 100)
     expect(shove.event.chips).toBe(95)
     expect(act(shove.state, "1", { type: "call" }, 200).event.chips).toBe(90)
