@@ -253,14 +253,72 @@ fieldset { margin: 0; padding: 0; border: 0; }
 .join-form .button { flex: none; padding-inline: 12px; }
 .join-form .input { letter-spacing: .08em; font-weight: 750; }
 .join-form .input::placeholder { letter-spacing: 0; }
-.my-tables-list { width: 100%; }
-.my-tables-list li + li { border-top: 1px solid var(--border); margin-top: 12px; padding-top: 12px; }
-.my-tables-list a { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 8px; overflow-wrap: anywhere; }
-.my-tables-list a:hover strong { color: var(--accent); }
-.my-tables-list a > svg { grid-column: 2; grid-row: 1 / 3; align-self: center; }
-.my-tables-list .muted { grid-column: 1; font-size: .81rem; }
-.my-tables-list .button { margin-top: 8px; grid-column: 1 / -1; justify-self: start; }
-.my-tables-list a:has(.button) strong { font: var(--heading-weight) 1.6rem/1.1 var(--display); letter-spacing: -.04em; }
+.my-tables { gap: 10px; }
+.my-tables-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; }
+.my-tables-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 18px;
+  padding-inline: 6px;
+  border-radius: 999px;
+  background: var(--selected);
+  border: 1px solid var(--border);
+  color: var(--ink);
+  font-size: .68rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.my-tables-list { width: 100%; display: grid; gap: 4px; align-content: start; }
+.my-tables-list li { min-width: 0; }
+.my-table-link {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 5px 10px;
+  border-radius: var(--control-radius);
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg) 60%, var(--panel));
+  transition: background-color .14s ease, border-color .14s ease;
+}
+.my-table-link:hover, .my-table-link:focus-visible {
+  background: var(--selected);
+  border-color: var(--outline);
+}
+.my-table-link:focus-visible { outline-offset: -2px; }
+.my-table-playing {
+  border-color: color-mix(in srgb, var(--accent) 52%, var(--border));
+  background: color-mix(in srgb, var(--selected) 56%, var(--panel));
+}
+.my-table-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.my-table-playing .my-table-dot { background: #bde993; box-shadow: 0 0 8px #bde99388; }
+.my-table-waiting .my-table-dot { border: 1.5px solid var(--accent); }
+.my-table-completed .my-table-dot { background: var(--muted); opacity: .5; }
+.my-table-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: .83rem;
+  font-weight: 800;
+  line-height: 1.25;
+}
+.my-table-link:hover .my-table-name { color: var(--accent); }
+.my-table-status { font-size: .68rem; font-weight: 750; color: var(--muted); white-space: nowrap; }
+.my-table-playing .my-table-status {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: .64rem;
+  font-weight: 850;
+  letter-spacing: .02em;
+}
+.my-table-arrow { color: var(--muted); flex: none; transition: transform .14s ease, color .14s ease; }
+.my-table-link:hover .my-table-arrow { color: var(--accent); transform: translateX(1.5px); }
 .site-footer { display: flex; justify-content: space-between; gap: 12px; margin-top: auto; padding-block: 17px 25px; border-top: 1px solid var(--border); color: var(--muted); font-size: .74rem; }
 .site-footer > span:first-child { display: flex; align-items: center; gap: 6px; font-weight: 800; }
 
@@ -2394,15 +2452,18 @@ td small { display: block; color: var(--muted); font-size: .72rem; }
   .hero-details { padding-top: clamp(12px, 2.4dvh, 25px); }
   .lobby-player { margin: 0; }
   .lobby-actions { min-width: 0; margin: 0; gap: 14px; }
-  .lobby-action, .my-tables {
+  .lobby-action {
     padding: clamp(12px, 2.2dvh, 22px);
     min-height: 0;
     gap: clamp(9px, 1.5dvh, 16px);
+    overflow: auto;
   }
-  .lobby-action { overflow: auto; }
-  .lobby-primary .my-tables-list:has(li:only-child) { flex: 1; display: grid; }
-  .lobby-primary li:only-child a { height: 100%; grid-template-rows: auto auto 1fr; }
-  .lobby-primary .my-tables-list .button { align-self: end; }
+  .my-tables {
+    padding: clamp(11px, 1.7dvh, 16px) clamp(13px, 1.9dvh, 18px);
+    min-height: 0;
+    gap: 8px;
+  }
+  .my-table-link { min-height: 32px; padding: 4px 9px; }
   .lobby-action:has(.error-text) .muted { display: none; }
 
   .room-page, .rankings-page, .profile-page { display: flex; flex-direction: column; }
@@ -2507,7 +2568,8 @@ td small { display: block; color: var(--muted); font-size: .72rem; }
   .lobby { padding-block: 25px 34px; }
   .lobby-hero { min-height: 290px; }
   .lobby-actions { grid-template-columns: 1fr; }
-  .my-tables-list { max-height: 270px; overflow: auto; }
+  .my-tables-list { max-height: 252px; overflow: auto; gap: 5px; }
+  .my-table-link { min-height: 44px; padding: 6px 10px; }
   .room-page { flex: 1; display: flex; flex-direction: column; min-height: 0; padding-block: 14px 16px; }
   .room-heading {
     display: grid;

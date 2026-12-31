@@ -159,3 +159,96 @@ test("integrated bottom action dock prevents relayout and right panel opens as a
     await Promise.all([desktop.close(), mobile.close()])
   }
 })
+
+test("compact My tables truncates long room names and fits multiple rooms without clipping", async ({ browser, baseURL }) => {
+  const desktop = await browser.newContext({ baseURL, viewport: { width: 1280, height: 800 }, reducedMotion: "reduce" })
+  const partner = await browser.newContext({ baseURL })
+  const page = await desktop.newPage()
+
+  try {
+    await page.goto("/")
+    await expect(page.getByLabel("Player ID", { exact: true })).toHaveValue(/^[0-9A-F]{8}$/)
+    const otherPage = await partner.newPage()
+    await otherPage.goto("/")
+    await expect(otherPage.getByLabel("Player ID", { exact: true })).toHaveValue(/^[0-9A-F]{8}$/)
+
+    const longName = "Championship High Roller Table With Long"
+    const names = [
+      longName,
+      "Sunday Turbo Series",
+      "Heads-Up Practice",
+      "Late Night Cash",
+      "Clubhouse Deepstack",
+    ]
+    const created: { id: string; code: string; name: string }[] = []
+    for (const name of names) {
+      const res = await desktop.request.post("/api/rooms", {
+        data: { name, capacity: 2, startingChips: 1000, smallBlind: 5, bigBlind: 10 },
+      })
+      expect(res.ok()).toBe(true)
+      created.push(await res.json())
+    }
+
+    // Start the first two rooms so they appear as active "In progress" at the top
+    for (const room of created.slice(0, 2)) {
+      const joined = await partner.request.post("/api/rooms/join", { data: { code: room.code } })
+      expect(joined.ok()).toBe(true)
+      const started = await desktop.request.post(`/api/rooms/${room.id}/start`)
+      expect(started.ok()).toBe(true)
+    }
+
+    await page.reload()
+    const myTables = page.getByRole("region", { name: "My tables" })
+    await expect(myTables).toBeVisible()
+    await expect(myTables.locator(".my-tables-count")).toHaveText("5")
+    const links = myTables.getByRole("link")
+    await expect(links).toHaveCount(5)
+    await expect(links.nth(0)).toHaveAttribute("title", longName)
+    await expect(links.nth(0)).toContainText("In progress")
+    await expect(links.nth(1)).toContainText("In progress")
+    await expect(links.nth(2)).toContainText("Waiting")
+
+    const desktopMetrics = await page.evaluate(() => {
+      const list = document.querySelector(".my-tables-list")!
+      const nameEl = document.querySelector(".my-table-name")!
+      const style = getComputedStyle(nameEl)
+      const rows = Array.from(document.querySelectorAll(".my-table-link")).map((el) => Math.round(el.getBoundingClientRect().height))
+      return {
+        docScrollHeight: document.documentElement.scrollHeight,
+        listClientHeight: list.clientHeight,
+        listScrollHeight: list.scrollHeight,
+        whiteSpace: style.whiteSpace,
+        textOverflow: style.textOverflow,
+        truncated: nameEl.scrollWidth > nameEl.clientWidth,
+        maxRowHeight: Math.max(...rows),
+      }
+    })
+    expect(desktopMetrics.docScrollHeight).toBeLessThanOrEqual(800)
+    expect(desktopMetrics.whiteSpace).toBe("nowrap")
+    expect(desktopMetrics.textOverflow).toBe("ellipsis")
+    expect(desktopMetrics.truncated).toBe(true)
+    expect(desktopMetrics.maxRowHeight).toBeLessThanOrEqual(38)
+    expect(desktopMetrics.listScrollHeight).toBeLessThanOrEqual(desktopMetrics.listClientHeight + 2)
+
+    // Narrow mobile viewport checks: 44px touch targets, single-line truncation, no horizontal overflow
+    await page.setViewportSize({ width: 390, height: 844 })
+    await myTables.scrollIntoViewIfNeeded()
+    const mobileMetrics = await page.evaluate(() => {
+      const nameEl = document.querySelector(".my-table-name")!
+      const rows = Array.from(document.querySelectorAll(".my-table-link")).map((el) => Math.round(el.getBoundingClientRect().height))
+      return {
+        docOverflowX: document.documentElement.scrollWidth > window.innerWidth,
+        truncated: nameEl.scrollWidth > nameEl.clientWidth,
+        minRowHeight: Math.min(...rows),
+      }
+    })
+    expect(mobileMetrics.docOverflowX).toBe(false)
+    expect(mobileMetrics.truncated).toBe(true)
+    expect(mobileMetrics.minRowHeight).toBeGreaterThanOrEqual(44)
+
+    await links.nth(0).click()
+    await expect(page.getByRole("heading", { name: longName })).toBeVisible()
+  } finally {
+    await Promise.all([desktop.close(), partner.close()])
+  }
+})

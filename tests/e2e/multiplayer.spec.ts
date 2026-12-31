@@ -142,8 +142,7 @@ test("two players join, complete hands, reload and see persistent results", asyn
     await guest.getByRole("link", { name: "Lobby", exact: true }).click()
     const tables = guest.getByRole("region", { name: "My tables" })
     await expect(tables.getByText("In progress")).toBeVisible()
-    await expect(tables.getByText("Return to table")).toBeVisible()
-    await tables.getByRole("link", { name: "Friday Poker" }).click()
+    await tables.getByRole("link", { name: /Friday Poker/ }).click()
     await expect(guest.getByRole("heading", { name: "Friday Poker" })).toBeVisible()
     expect(errors).toEqual([])
   } finally {
