@@ -1,4 +1,5 @@
-import { MessageCircle, Send, Smile, Sticker } from "lucide-react"
+import * as Drawer from "@radix-ui/react-dialog"
+import { MessageCircle, Send, Smile, Sticker, X } from "lucide-react"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import type { RoomMessage, RoomView } from "../../../shared/contracts"
 import { chatHistorySize, chatTextLimit, stickerFaces } from "../../../shared/schemas"
@@ -21,8 +22,42 @@ function Message({ content }: { content: MessageContent }) {
   }
 }
 
-export function ChatPanel({ room, playerId, open, onRead }: {
-  room: RoomView; playerId: string; open: boolean; onRead: (version: number) => void
+// Mobile keyboards can shrink and pan the visual viewport without changing 100dvh.
+function fitDrawer(node: HTMLDivElement) {
+  const viewport = window.visualViewport
+  if (!viewport) return
+  const update = () => {
+    node.style.bottom = Math.max(0, innerHeight - viewport.height - viewport.offsetTop) + "px"
+    node.style.maxHeight = Math.max(0, viewport.height - 12) + "px"
+  }
+  update()
+  viewport.addEventListener("resize", update)
+  viewport.addEventListener("scroll", update)
+  return () => {
+    viewport.removeEventListener("resize", update)
+    viewport.removeEventListener("scroll", update)
+  }
+}
+
+function DrawerHeader() {
+  const start = useRef(0)
+  const close = useRef<HTMLButtonElement>(null)
+  return <header className="chat-drawer-header"
+    onPointerDown={(event) => {
+      if (!event.isPrimary || event.target instanceof Element && event.target.closest("button")) return
+      start.current = event.clientY
+      event.currentTarget.setPointerCapture(event.pointerId)
+    }}
+    onPointerUp={(event) => {
+      if (event.currentTarget.hasPointerCapture(event.pointerId) && event.clientY - start.current > 50) close.current?.click()
+    }}>
+    <Drawer.Title><MessageCircle size={18} /> Room chat</Drawer.Title>
+    <Drawer.Close ref={close} className="icon-button" aria-label="Close chat"><X size={20} /></Drawer.Close>
+  </header>
+}
+
+export function ChatPanel({ room, playerId, open, compact, onRead }: {
+  room: RoomView; playerId: string; open: boolean; compact: boolean; onRead: (version: number) => void
 }) {
   const path = `/rooms/${room.id}/messages`
   const [messages, setMessages] = useState<RoomMessage[]>([])
@@ -90,8 +125,7 @@ export function ChatPanel({ room, playerId, open, onRead }: {
   }
 
   const modal = picker === "gif" || picker === "sticker"
-  return <section className="surface content-panel chat-panel" aria-label="Room chat" hidden={!open}>
-    <h2><MessageCircle size={17} /> Room chat</h2>
+  const content = <>
     <div className="chat-log" role="log" aria-label="Messages" tabIndex={0} ref={log}
       onScroll={({ currentTarget: el }) => { follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 32 }}>
       {!messages.length && !loadError && <p className="muted">{latest ? "Loading messages…" : "Say hello to the table."}</p>}
@@ -131,5 +165,21 @@ export function ChatPanel({ room, playerId, open, onRead }: {
       {picker === "gif" ? <GifPicker busy={busy} send={send} /> : <StickerMaker messages={messages} busy={busy} send={send} />}
       <ErrorText>{sendError}</ErrorText>
     </Dialog>
+  </>
+
+  if (compact) return <Drawer.Portal>
+    <Drawer.Overlay className="dialog-overlay chat-overlay" />
+    <Drawer.Content className="surface content-panel chat-panel chat-drawer" ref={fitDrawer}
+      aria-describedby={undefined} onOpenAutoFocus={() => {
+        if (log.current) log.current.scrollTop = log.current.scrollHeight
+      }}>
+      <DrawerHeader />
+      {content}
+    </Drawer.Content>
+  </Drawer.Portal>
+
+  return <section className="surface content-panel chat-panel" aria-label="Room chat" hidden={!open}>
+    <h2><MessageCircle size={17} /> Room chat</h2>
+    {content}
   </section>
 }

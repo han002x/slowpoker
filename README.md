@@ -28,7 +28,7 @@ Choose **Fixed blinds** or **Tournament** when creating the room. In a tournamen
 
 ## Room chat
 
-Open **Chat** at the table before, during or after a game. Type a message, add emojis, or choose **Custom stickers** to combine a face, color and caption. Anyone at the table can resend a recent sticker. The dot on **Chat** signals new messages while the panel is closed.
+Open **Chat** at the table before, during or after a game. On mobile, tap the chat icon in the room header to open the bottom drawer. Swipe down on its header, tap outside or use the close button to return to the table. Unsent text stays in the drawer. Type a message, add emojis, or choose **Custom stickers** to combine a face, color and caption. Anyone at the table can resend a recent sticker. The dot on **Chat** signals new messages while the panel is closed.
 
 The latest 100 messages are visible to all room members, including players who join later. They expire with the room. Each player can send up to 30 messages per minute. Text is limited to 400 characters and sticker captions to 20.
 
